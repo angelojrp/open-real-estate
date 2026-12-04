@@ -10,7 +10,7 @@ Se o aviso disser **Atualização de segurança disponível**, a versão nova co
 
 Se o site foi instalado pelo assistente, o aviso traz também o link **Atualizar com o assistente** (em destaque, na atualização de segurança). Ele abre o [assistente](https://angelojrp.github.io/open-real-estate/wizard/) já no modo **Atualizar**, com o domínio do site e a versão instalada na URL (`?atualizar&dominio=…&de=vX.Y.Z`). A URL não leva chave de acesso, e-mail nem nenhum outro dado. Só o dono vê o aviso e o link. Para tirar o link e manter só as notas, crie a variável `UPDATE_WIZARD_URL` vazia; em um fork, aponte-a para o assistente publicado por ele.
 
-O painel consulta a lista de versões do projeto no máximo uma vez por dia, quando o dono abre o painel. A consulta não envia dados do site. Para desligá-la, crie a variável `UPDATE_CHECK_URL` vazia; nesse caso, acompanhe as versões na página do projeto.
+O painel consulta a lista de versões do projeto no máximo uma vez por dia, quando o dono abre o painel. A consulta leva só a versão instalada, no cabeçalho `User-Agent`, e nenhum outro dado do site ([o que a instalação busca e envia](privacy.md)). Para desligá-la, crie a variável `UPDATE_CHECK_URL` vazia; nesse caso, acompanhe as versões na página do projeto.
 
 ## Antes de atualizar
 

@@ -49,8 +49,23 @@ export const ConfigSchema = Type.Object({
     pattern: "^(https://[^\\s]+)?$",
   }),
 
-  // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37).
-  // Vazio desliga a opção; o acesso local (passkey e e-mail) não depende dele.
+  // Feed de Novidades do projeto (ADR-014): avisos de segurança, versões e dicas no
+  // painel, buscados no máximo uma vez por dia, sem nenhum dado do site. Vazio desliga.
+  // Começa vazio até o serviço do projeto estar no ar.
+  NEWS_FEED_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
+
+  // Estatísticas anônimas da instalação (ADR-014): envio semanal, só depois da escolha
+  // "Informar" do dono, com a lista fechada de campos. Vazio desliga o envio e a pergunta,
+  // qualquer que seja a escolha. Começa vazio até o serviço do projeto estar no ar.
+  STATS_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
+  // Forma de instalação, gravada pelo assistente (automatic ou guided) ou pelo roteiro
+  // manual (manual). Vai nas estatísticas anônimas; ausente, vazia ou com outro valor,
+  // vai "unknown". Um valor errado não impede a aplicação de iniciar: é só um rótulo.
+  INSTALL_METHOD: Type.Optional(Type.String()),
+
+  // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37) e
+  // para a conexão do feed por redirecionamento (#206). Vazio desliga as duas opções;
+  // o acesso local (passkey e e-mail) e a chave para copiar não dependem dele.
   MARKETPLACE_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
 
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.

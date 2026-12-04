@@ -14,6 +14,7 @@ decisions:
   - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
   - ../../docs/adr/adr-012-exportacao-e-importacao-dos-dados.md
   - ../../docs/adr/adr-013-demandas-de-compra-ou-aluguel.md
+  - ../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -43,7 +44,7 @@ project_structure:
     - "src/owners/ — proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), matriz de acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)"
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
-    - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), montagem do feed (feed.ts) e OpenAPI gerado (openapi.ts)"
+    - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), conexão por redirecionamento (connect.ts, #206), montagem do feed (feed.ts) e OpenAPI gerado (openapi.ts)"
     - "src/portability/ — exportação e importação dos dados do site (ADR-012, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/demands/ — demandas de compra ou aluguel (ADR-013, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
@@ -146,7 +147,7 @@ project_structure:
     marketplace_feed:
       status: implemented
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
-      implemented: "Lado da instalação (#27): GET /api/marketplace/v1/offers com Bearer (src/routes/marketplace-feed.ts); tela /painel/marketplace, só do dono, para conectar, trocar a chave, desligar e escolher as ofertas (src/routes/panel/marketplace.tsx); situação e revogação também na tela de Segurança. Contrato em docs/api/ (OpenAPI 3.1 gerado por npm run feed:openapi)."
+      implemented: "Lado da instalação (#27): GET /api/marketplace/v1/offers com Bearer (src/routes/marketplace-feed.ts); tela /painel/marketplace, só do dono, para conectar, trocar a chave, desligar e escolher as ofertas (src/routes/panel/marketplace.tsx); situação e revogação também na tela de Segurança. Contrato em docs/api/ (OpenAPI 3.1 gerado por npm run feed:openapi). Conexão por redirecionamento (#206, src/marketplace/connect.ts): POST /painel/marketplace/autorizar e GET /painel/marketplace/retorno, só com MARKETPLACE_URL; copiar e colar continua como alternativa."
     portability:
       status: implemented
       responsibility: "Exportação e importação dos dados do site (ADR-012)."
@@ -196,6 +197,10 @@ configuration:
       MEDIA_DIR,
       UPDATE_CHECK_URL,
       UPDATE_WIZARD_URL,
+      MARKETPLACE_URL,
+      NEWS_FEED_URL,
+      STATS_URL,
+      INSTALL_METHOD,
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
@@ -298,7 +303,7 @@ authentication:
     csrf: "@fastify/csrf-protection (segredo em cookie assinado); token em _csrf ou x-csrf-token."
     email: "nodemailer por SMTP autenticado, opcional, das variáveis SMTP_* ou da tela /painel/email (AppMailer em src/auth/mailer.ts, lido na inicialização e trocado em memória). Mailer.isConfigured() diz se há e-mail de envio; a instância fica em app.mailer. Sem SMTP: em produção, envio desligado (descarta a mensagem e não a registra no log); em desenvolvimento, a mensagem vai para o log. Testes injetam um Mailer que guarda as mensagens, ou uma conexão SMTP falsa (AppDeps.smtpTransport)."
     installer_session: "Plugin src/auth/installer-session.ts: endpoint openOwnerSession declarado com createAuthEndpoint.serverOnly (fora do roteador HTTP), que abre sessão só para usuário dono, com createSession e setSessionCookie da biblioteca."
-    marketplace_login: "Entrar com Google pela conta do marketplace (#37): plugin genericOAuth do Better Auth (src/auth/marketplace-login.ts), provider 'marketplace', ligado só com MARKETPLACE_URL. Discovery em MARKETPLACE_URL/.well-known/openid-configuration, com requireIdTokenVerification, nonce e PKCE S256. Cliente público (token_endpoint_auth_method none) cujo client_id é a URL de BASE_URL/oauth/client-metadata.json (documento de metadados do cliente). Rotas: POST /entrar/marketplace (src/routes/login.tsx), POST /painel/seguranca/marketplace/vincular, GET e POST /painel/seguranca/marketplace/desvincular (src/routes/panel/security.tsx); retorno em /api/auth/callback/marketplace."
+    marketplace_login: "Entrar com Google pela conta do marketplace (#37): plugin genericOAuth do Better Auth (src/auth/marketplace-login.ts), provider 'marketplace', ligado só com MARKETPLACE_URL. Discovery em MARKETPLACE_URL/.well-known/openid-configuration, com requireIdTokenVerification, nonce e PKCE S256. Cliente público (token_endpoint_auth_method none) cujo client_id é a URL de BASE_URL/oauth/client-metadata.json (documento de metadados do cliente). Rotas: POST /entrar/marketplace (src/routes/login.tsx), POST /painel/seguranca/marketplace/vincular, GET e POST /painel/seguranca/marketplace/desvincular (src/routes/panel/security.tsx); retorno em /api/auth/callback/marketplace. O documento de metadados lista também o retorno da conexão do feed (/painel/marketplace/retorno, #206)."
   rules:
     - "Biblioteca pronta (ADR-003 §4); nenhum fluxo criptográfico escrito no projeto."
     - "Sessões guardadas no banco, revogáveis, sem cookieCache; cookie HttpOnly, Secure, SameSite=Lax; sessão nova a cada login."
@@ -607,14 +612,17 @@ personal_data:
 marketplace_feed:
   status: implemented
   endpoint: "GET /api/marketplace/v1/offers, Authorization: Bearer <chave>; 200 com o feed, 401 (WWW-Authenticate: Bearer) sem chave ativa válida, 429 acima do limite"
-  storage: "marketplace_credentials (token_hash SHA-256 único, token_hint, created_by_user_id, created_at, last_used_at, revoked_at) e offers.share_on_marketplace (padrão true)"
+  storage: "marketplace_credentials (token_hash SHA-256 único, token_hint, created_by_user_id, connected_via manual|redirect, created_at, last_used_at, revoked_at), marketplace_connection_requests (state_hash SHA-256 único, code_verifier, user_id, created_at, expires_at; #206) e offers.share_on_marketplace (padrão true)"
   rules:
     - "A conexão começa desligada: sem chave ativa, o feed responde 401. Só o dono liga, em /painel/marketplace (requireOwner, CSRF)."
-    - "Credencial de somente leitura: 256 bits aleatórios com o prefixo ore_feed_, mostrada uma única vez (página no-store, nunca na URL nem no log) e guardada só como SHA-256. No máximo uma ativa; gerar outra revoga a anterior na mesma transação."
+    - "Credencial de somente leitura: 256 bits aleatórios com o prefixo ore_feed_, guardada só como SHA-256 e nunca na URL nem no log. No copiar e colar, mostrada uma única vez (página no-store). No máximo uma ativa; ativar outra (activateToken) revoga a anterior na mesma transação."
+    - "Conexão por redirecionamento (#206, ADR-004), só com MARKETPLACE_URL e só o dono: descoberta de feed_authorization_endpoint e feed_credential_endpoint no openid-configuration do marketplace, ambos na mesma origem de MARKETPLACE_URL (sem eles, o painel avisa e oferece o copiar e colar). O POST /painel/marketplace/autorizar (CSRF) grava o pedido (hash do state, code_verifier, dono, validade de 10 min) e responde a página de passagem para a autorização, com response_type=code, client_id do documento de metadados (que lista o retorno), redirect_uri, state e PKCE S256."
+    - "Retorno (GET /painel/marketplace/retorno): o pedido do state é consumido antes de tudo, por DELETE (uso único); state desconhecido, usado, vencido ou de outra pessoa e iss diferente do emissor (sem contar a barra do fim) são recusados. A instalação gera a chave e a entrega por POST form-urlencoded ao feed_credential_endpoint (grant_type, code, code_verifier, client_id, redirect_uri, feed_url, feed_token), com redirect error e prazo de 10 s; só com 2xx a chave é ativada (connected_via redirect). Código, state, verifier e chave nunca vão para o log."
+    - "A conexão autoriza só a leitura do feed; quando e como as ofertas aparecem no marketplace é decisão dele, informada ao dono na tela de aprovação."
     - "Revogar (tela Marketplace ou Segurança) grava revoked_at; a consulta seguinte recebe 401. A chave só é lida do cabeçalho Authorization, nunca da URL."
     - "Só ofertas publicadas, disponíveis e marcadas para divulgação (listPublishedOffers com o filtro marketplace), com a localização de publicLocation."
     - "Sem dados internos (proprietário, observações, endereço oculto, campos adicionais internos, usuários, autor do cadastro, pessoas ocultas da Equipe, estatísticas) nem dados de terceiros do ADR-011 (contatos, visitas, alertas, proprietários); só contagens. O schema de resposta do Fastify descarta o que não está no contrato."
-    - "Contrato JSON versionado (caminho /v1 e version MAJOR.MINOR no corpo) e documentado em OpenAPI 3.1 gerado dos schemas TypeBox (src/marketplace/contract.ts). Campo novo opcional sobe o MINOR; mudança incompatível abre /v2."
+    - "Contrato JSON versionado (caminho /v1 e version MAJOR.MINOR no corpo) e documentado em OpenAPI 3.1 gerado dos schemas TypeBox (src/marketplace/contract.ts). Campo novo opcional sobe o MINOR; mudança incompatível abre /v2. Versão atual 1.1, com installationVersion (#206)."
     - "Limite de 60 requisições por minuto por credencial (balde pelo hash da chave; sem chave, pelo IP de TRUST_PROXY)."
     - "last_used_at é gravado no máximo a cada 5 minutos, para não escrever a cada consulta."
 
@@ -670,6 +678,50 @@ demands:
     - "Formulário validado por parseDemand: município da UF escolhida, bairro do mesmo município, mínimo até o máximo, mensagens fixas por campo; a importação usa a mesma função."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# NOVIDADES DO PROJETO (ADR-014, #204)
+# ─────────────────────────────────────────────────────────────────────────────
+
+news:
+  status: implemented
+  sources: "src/news/: contract.ts (schemas TypeBox), trust.ts (chaves públicas e prefixos de link), fetch.ts (busca, assinatura e feed guardado), markdown.ts (Markdown limitado), audience.ts (segmentação local), reads.ts (marcas de lida), news.ts (o que cada pessoa vê). Telas: cartão e faixa de segurança no Início (src/routes/panel/index.tsx) e /painel/novidades (src/routes/panel/news.tsx), com as views de src/views/news.tsx."
+  configuration: "NEWS_FEED_URL (https ou vazio; vazio desliga). Começa vazio até o serviço do projeto existir; a mudança do padrão sai nas notas da versão, em Configuração."
+  schema: "docs/api/news-feed/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
+  rules:
+    - "Busca: GET no endereço exato de NEWS_FEED_URL, sem querystring acrescentada, cookie, Authorization, Referer, If-None-Match nem If-Modified-Since; User-Agent 'open-real-estate' sem a versão; redirect error, tempo-limite de 3 s, resposta de até 256 KiB."
+    - "Disparo no primeiro acesso do dia ao painel (dia de Brasília), no hook onResponse, sem segurar a resposta; falha tenta de novo depois de 1 hora. O último feed válido fica em app_settings (value em MEDIUMTEXT, porque o feed passa dos 64 KiB de um TEXT) e continua valendo quando a busca falha, até o expiresAt dele; vencido, deixa de aparecer. A limpeza das marcas de lida roda depois de guardar o feed novo e, se falhar, só vai ao log."
+    - "Envelope {format: 'ore-signed-json', keyId, payload (o JSON como texto), signature (Ed25519 em base64url sobre os bytes UTF-8 de payload)}, conferido com node:crypto antes do parse. keyId desconhecido, assinatura inválida, schema inválido, MAJOR mais novo, generatedAt anterior ao guardado ou expiresAt vencido: o feed inteiro é descartado e o log registra o motivo, sem o conteúdo."
+    - "Chave pública (no máximo duas, para rotação) e prefixos de link permitidos ficam no código (src/news/trust.ts), não em variável de ambiente."
+    - "Segmentação local: faixa de versão (mínima inclusiva, máxima exclusiva), UFs e municípios (código IBGE) dos imóveis cadastrados, papel de quem vê e conexão ao marketplace ativa. Filtros diferentes se somam; item com filtro desconhecido fica escondido. Nada sobre o que é mostrado ou lido volta ao serviço."
+    - "Conteúdo: título em texto simples (até 120); texto em Markdown limitado (até 4.000: parágrafos, ênfase, listas, links), renderizado por código próprio que escapa tudo antes; sem HTML, imagem nem style. Links só https, sem usuário e senha, com prefixo da lista permitida, e rel noopener noreferrer; item com link fora da lista é descartado. No máximo 100 itens; tipos security, release, tip, marketplace, community."
+    - "A busca das Novidades não lê o id das estatísticas nem serve para contar instalações (ADR-014 §1). O feed guardado e as marcas de lida não entram na exportação (ADR-012)."
+    - "Item fora do schema NewsItem (tipo desconhecido, campo além do limite, título com quebra de linha) é descartado sozinho; o resto do feed vale. Só o envelope, a assinatura, a versão, as datas e a forma do feed descartam o feed inteiro."
+    - "NEWS_PUBLIC_KEYS começa vazio até o serviço do projeto existir: sem chave, todo feed é descartado. Os testes injetam um par gerado na hora (buildApp news.keys)."
+    - "Marcas de lida em news_reads (user_id, item_id), por pessoa, apagadas em cascata com o usuário. Abrir /painel/novidades marca os itens mostrados; a faixa de segurança tem 'Marcar como lido' (POST /painel/novidades/lida, CSRF). Ao guardar um feed novo, saem as marcas de itens que não estão mais nele."
+    - "Resumo semanal (#156): lista as Novidades com data (dia de Brasília) na semana fechada que ele cobre, filtradas para o papel do destinatário, só com tipo e título."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ESTATÍSTICAS ANÔNIMAS DA INSTALAÇÃO (ADR-014, #205)
+# ─────────────────────────────────────────────────────────────────────────────
+
+install_stats:
+  status: implemented
+  sources: "src/install-stats/: contract.ts (schema TypeBox fechado e faixas), consent.ts (escolha, id e chaves de app_settings), collect.ts (fatos do site lidos no envio), send.ts (reivindicação da semana, envio e último envio). Telas: passo final do /instalar (src/routes/installer.tsx), aviso único no Início (src/routes/panel/index.tsx) e /painel/estatisticas-anonimas (src/routes/panel/install-stats.tsx), com as views de src/views/install-stats.tsx."
+  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided ou manual; ausente, vazio ou outro valor = unknown, sem impedir a inicialização). STATS_URL começa vazio até o serviço do projeto existir."
+  schema: "docs/api/install-stats/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
+  rules:
+    - "Opt-in: só o dono escolhe (requireOwner, CSRF), no passo final do /instalar ou no aviso único do Início para instalações que já existem, sem opção pré-marcada, e muda nas configurações. Sem a escolha 'Informar', nenhuma requisição sai (teste obrigatório)."
+    - "Lista fechada (ADR-014 §6): version, installationId (UUID v4 criado ao ligar; desligar apaga), week (segunda-feira, dia de Brasília), app.version, database.engine e database.version (MAJOR.MINOR), node.version (MAJOR.MINOR), installMethod, publishedOffers (0, 1-10, 11-50, 51+ das ofertas no ar), features.marketplace, features.portals, features.team (booleanos) e uf (só com a caixa à parte marcada; senão null). Campo novo exige emenda do ADR e MINOR do contrato."
+    - "Nunca sai: domínio, endereço, nome comercial, contatos, município, cidades, números exatos, e-mails, nomes, dados de quem visita, dados de terceiros (ADR-011) nem as estatísticas dos anúncios (ADR-010)."
+    - "Envio: POST JSON para STATS_URL no primeiro acesso da semana a qualquer página, no hook onResponse, com a semana reivindicada em app_settings por escrita condicional antes de enviar; sem cookie, Authorization nem Referer; User-Agent 'open-real-estate'; redirect error; tempo-limite de 5 s. Só o status da resposta é lido; o corpo é ignorado. Falha vai ao log sem o conteúdo e tenta de novo depois de 1 hora, na mesma semana."
+    - "As configurações mostram o JSON exato do último envio (data e resultado) e uma prévia do próximo. A escolha, o id e o último envio ficam em app_settings e não entram na exportação; a importação não os altera."
+    - "Desligado nos testes por padrão (como o resumo semanal), com relógio e fetch injetáveis."
+    - "Com STATS_URL vazio, nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
+    - "Chaves em app_settings: install_stats.consent (escolha, id, UF), install_stats.send (semana reivindicada por compare-and-swap do valor) e install_stats.last (o JSON enviado, a data e o status). Desligar apaga o id, install_stats.send e install_stats.last; mudar só a UF mantém o id."
+    - "A escolha é conferida de novo depois de ler os dados e antes de gravar o resultado: desligar no meio de um envio não recria o registro."
+    - "Uma falha ao montar a prévia não derruba /painel/estatisticas-anonimas: a página abre sem a prévia, e o dono continua podendo desligar."
+    - "features.team = mais de um usuário do painel; publishedOffers = ofertas com status published e available; features.portals = chave ativa do feed dos portais."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # TESTES
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -686,4 +738,6 @@ testing:
     - "Testes do catálogo limpam imóveis, ofertas, fotos, campos adicionais e contatos com resetCatalogData() antes de resetAuthData()."
     - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData(); os contadores das estatísticas saem junto, pela cascata de offers."
     - "Requisições de teste ao site público que devem contar uma visita mandam um User-Agent de navegador (test/stats.test.ts); o padrão do app.inject não é robô e também conta."
+    - "createTestApp() deixa NEWS_FEED_URL vazio; os testes das Novidades passam o endereço, um fetch falso e as chaves de um par Ed25519 gerado na hora (test/news.test.ts)."
+    - "createTestApp() deixa STATS_URL vazio, INSTALL_METHOD ausente e o envio das estatísticas desligado; os testes delas passam o endereço, um fetch falso e o relógio (test/install-stats.test.ts)."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."

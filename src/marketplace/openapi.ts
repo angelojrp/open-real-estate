@@ -18,6 +18,7 @@ import { TOKEN_PREFIX } from "./credentials.js";
 export const FEED_EXAMPLE: FeedData = {
   version: FEED_VERSION,
   generatedAt: "2026-12-03T14:30:00.000Z",
+  installationVersion: "0.3.0",
   advertiser: {
     name: "Imobiliária Exemplo",
     url: "https://imobiliaria-exemplo.test/",
@@ -176,7 +177,7 @@ export function feedOpenApi() {
       description: [
         "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004).",
         "Cada instalação é um site próprio: o endereço do servidor é o do site.",
-        `A chave começa com \`${TOKEN_PREFIX}\`, é de somente leitura e é gerada pelo dono no painel (Marketplace).`,
+        `A chave começa com \`${TOKEN_PREFIX}\` e é de somente leitura. A instalação a entrega ao marketplace quando o dono aprova a conexão (redirecionamento), ou o dono a gera no painel (Marketplace) e a cola no marketplace.`,
         "Versionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais; ignore campos desconhecidos.",
         "Valores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
       ].join("\n\n"),

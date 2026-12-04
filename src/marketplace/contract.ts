@@ -18,7 +18,7 @@ import {
  * novo e opcional sobe o MINOR; tirar um campo, mudar o tipo ou o sentido
  * exige /v2, servido ao lado do /v1 enquanto houver instalações antigas.
  */
-export const FEED_VERSION = "1.0";
+export const FEED_VERSION = "1.1";
 export const FEED_PATH = "/api/marketplace/v1/offers";
 /** Consultas por minuto aceitas de uma mesma chave (ou de um IP, sem chave). */
 export const FEED_RATE_LIMIT_PER_MINUTE = 60;
@@ -177,6 +177,14 @@ export const Feed = Type.Object(
       description: "Versão do contrato (MAJOR.MINOR). O MINOR só acrescenta campos opcionais.",
     }),
     generatedAt: DateTime("Momento da resposta."),
+    installationVersion: Type.Optional(
+      Nullable(
+        Type.String({
+          description:
+            "Versão do Open Real Estate instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR.",
+        }),
+      ),
+    ),
     advertiser: FeedAdvertiser,
     offers: Type.Array(FeedOffer, {
       description:

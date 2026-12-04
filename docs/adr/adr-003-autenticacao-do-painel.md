@@ -214,6 +214,8 @@ A instalação é **cliente OpenID Connect** do marketplace, e o marketplace faz
 3. Fluxo de código com PKCE S256, cliente público (sem `client_secret`), escopos `openid email`, e `id_token` com `sub` estável, `email` e o `nonce` recebido.
 4. Liberdade para mandar a pessoa adiante (para o Google, por exemplo): o site não redireciona o formulário para a autorização, porque o navegador aplica o `form-action` da CSP a cada salto da cadeia. O POST responde uma página de passagem do próprio site, com o cabeçalho `Refresh` e um link, que abre a autorização numa navegação nova; o `form-action` continua só com `'self'`.
 
+O mesmo documento de metadados lista também o retorno da conexão do feed por redirecionamento (`/painel/marketplace/retorno`, #206), descrita no [ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--conexão-por-redirecionamento-206).
+
 ### Alternativas consideradas
 
 - *Variáveis `MARKETPLACE_CLIENT_ID` e `MARKETPLACE_CLIENT_SECRET` por instalação:* rejeitada. Volta ao cadastro manual que a alternativa A rejeitou, agora no marketplace, e põe um segredo a mais na hospedagem.

@@ -11,7 +11,10 @@ import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import { countContacts, listContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
+import type { InstallStatsService } from "../../install-stats/send.js";
 import type { MediaStorage } from "../../media/storage.js";
+import type { NewsFeedService } from "../../news/fetch.js";
+import { loadPanelNews } from "../../news/news.js";
 import { listExpiringAuthorizations } from "../../owners/owners.js";
 import { readDigestPreference, writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
@@ -23,6 +26,8 @@ import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../u
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
+import { StatsNotice } from "../../views/install-stats.js";
+import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { DigestBox, PendingList, pendingSummary } from "../../views/pending.js";
@@ -37,8 +42,10 @@ import { demandPanelRoutes } from "./demands.js";
 import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
+import { installStatsPanelRoutes } from "./install-stats.js";
 import { marketplacePanelRoutes } from "./marketplace.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
+import { newsPanelRoutes } from "./news.js";
 import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
@@ -56,6 +63,10 @@ const HOME_NOTICES = {
   "resumo-ligado": "Você vai receber o resumo semanal toda segunda-feira.",
   "resumo-desligado": "Resumo semanal desligado.",
   "prazo-salvo": "Prazo de reconfirmação salvo.",
+  "estatisticas-ligadas":
+    "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
+  "estatisticas-recusadas":
+    "Tudo bem, nada é enviado. Se mudar de ideia, ligue em Estatísticas anônimas.",
 } as const;
 
 const HomeQuery = Type.Object(
@@ -85,6 +96,10 @@ export interface PanelOptions {
   site: SiteSettings;
   storage: MediaStorage;
   updates: UpdateChecker;
+  /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
+  news: NewsFeedService;
+  /** Estatísticas anônimas da instalação (#205). */
+  stats: InstallStatsService;
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
@@ -96,6 +111,10 @@ export interface PanelOptions {
   portals: PortalKeys;
   /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
   marketplaceLogin?: boolean;
+  /** Endereço do marketplace (MARKETPLACE_URL normalizado) para a conexão por redirecionamento (#206). */
+  marketplaceUrl?: string | null;
+  /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
+  fetch?: typeof fetch;
 }
 
 /**
@@ -109,6 +128,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     site,
     storage,
     updates,
+    news,
+    stats,
     email,
     portals,
     secret,
@@ -136,6 +157,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const memberId =
       context.user.role === "broker" ? await memberIdOfUser(db, context.user.id) : null;
     request.panel = { ...context, memberId };
+  });
+
+  // Novidades (#204): o primeiro acesso do dia ao painel busca o feed depois
+  // da resposta, sem segurar a página; a página mostra o feed guardado.
+  app.addHook("onResponse", async (request) => {
+    if (request.panel && request.method === "GET") news.trigger();
   });
 
   // Envio de fotos (multipart). Registrado antes do hook de CSRF: o token do
@@ -194,6 +221,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       contactTotals,
       newContacts,
       expiring,
+      panelNews,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -203,6 +231,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       countContacts(db, actor, now),
       listContacts(db, actor, "new", now, PENDING_CONTACTS),
       listExpiringAuthorizations(db, actor, now),
+      loadPanelNews(db, news, user),
     ]);
     const code = request.query.aviso;
     const notice =
@@ -212,6 +241,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const invalidDays = code === "prazo-invalido";
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
+    // Aviso único das estatísticas (#205): só para o dono, com STATS_URL e sem resposta.
+    const askStats = user.role === "owner" && stats.enabled && (await stats.readConsent()) === null;
     const offers = properties.flatMap((property) => property.offers);
     const published = offers.filter((offer) => offer.status === "published").length;
     const drafts = offers.filter((offer) => offer.status === "draft").length;
@@ -247,6 +278,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
+        <NewsSecurityBanner news={panelNews} csrf={shell.csrf} />
+        {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
         {passkeys.length === 0 ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
@@ -276,6 +309,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             csrf={shell.csrf}
           />
         </div>
+        <NewsCard news={panelNews} />
         <section class="stats" aria-label="Resumo">
           <a class="box stat" href="/painel/imoveis">
             <b class="num" safe>
@@ -408,11 +442,25 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
-  await app.register(marketplacePanelRoutes, { db, site, baseUrl, prefix: "/marketplace" });
+  await app.register(marketplacePanelRoutes, {
+    db,
+    site,
+    baseUrl,
+    issuer: opts.marketplaceUrl ?? null,
+    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    prefix: "/marketplace",
+  });
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
   await app.register(demandPanelRoutes, { db, site, prefix: "/demandas" });
+  await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
+  await app.register(installStatsPanelRoutes, {
+    db,
+    site,
+    stats,
+    prefix: "/estatisticas-anonimas",
+  });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });

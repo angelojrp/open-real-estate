@@ -7,11 +7,36 @@ import type { AddressInfo, Socket } from "node:net";
  * OpenID Connect mínimo, com discovery, chaves (JWKS), troca do código com
  * PKCE e id_token RS256 assinado de verdade. A tela de autorização é simulada
  * por approve(), que faz o papel da pessoa entrando com Google no marketplace.
+ *
+ * Também faz o lado do marketplace na conexão do feed por redirecionamento
+ * (#206): approveFeed() simula o dono aprovando, e o endpoint de credencial
+ * confere código de uso único e com validade, PKCE, client_id e redirect_uri,
+ * e guarda a chave recebida em feedCredentials.
  */
 
 export interface MarketplaceUser {
   sub: string;
   email: string;
+}
+
+interface PendingFeedCode {
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  expiresAt: number;
+}
+
+/** Chave do feed recebida pelo marketplace na conexão por redirecionamento. */
+export interface DeliveredCredential {
+  feedUrl: string;
+  feedToken: string;
+}
+
+export interface FakeMarketplaceOptions {
+  /** false: a descoberta não anuncia a conexão do feed por redirecionamento. */
+  feedConnection?: boolean;
+  /** Validade do código da conexão do feed. */
+  feedCodeTtlMs?: number;
 }
 
 interface PendingCode {
@@ -34,10 +59,20 @@ export class FakeMarketplace {
   readonly accessTokens: string[] = [];
   /** Pedidos ao token endpoint recusados, com o motivo. */
   readonly tokenErrors: string[] = [];
+  private readonly feedCodes = new Map<string, PendingFeedCode>();
+  /** Chaves do feed recebidas na conexão por redirecionamento (#206). */
+  readonly feedCredentials: DeliveredCredential[] = [];
+  /** Entregas de chave recusadas, com o motivo. */
+  readonly feedErrors: string[] = [];
+  /** Cabeçalhos e corpo crus das entregas, para conferir o que a instalação manda. */
+  readonly feedRequests: { contentType: string; body: string }[] = [];
   issuer = "";
 
   /** hang = aceita a conexão e nunca responde (marketplace travado). */
-  private constructor(private readonly mode: "ok" | "hang") {
+  private constructor(
+    private readonly mode: "ok" | "hang",
+    private readonly options: FakeMarketplaceOptions = {},
+  ) {
     this.server = createServer((request, response) => {
       if (this.mode === "hang") return;
       this.handle(request, response).catch(() => {
@@ -51,8 +86,11 @@ export class FakeMarketplace {
     });
   }
 
-  static async start(mode: "ok" | "hang" = "ok"): Promise<FakeMarketplace> {
-    const fake = new FakeMarketplace(mode);
+  static async start(
+    mode: "ok" | "hang" = "ok",
+    options: FakeMarketplaceOptions = {},
+  ): Promise<FakeMarketplace> {
+    const fake = new FakeMarketplace(mode, options);
     await new Promise<void>((resolve) => fake.server.listen(0, "127.0.0.1", resolve));
     fake.issuer = `http://127.0.0.1:${(fake.server.address() as AddressInfo).port}`;
     return fake;
@@ -86,6 +124,41 @@ export class FakeMarketplace {
     return `${back.pathname}${back.search}`;
   }
 
+  /**
+   * O dono entra no marketplace e aprova a conexão do feed: devolve o caminho
+   * do retorno no site, com code, state e iss.
+   */
+  approveFeed(authorizationUrl: string): string {
+    const params = new URL(authorizationUrl).searchParams;
+    const redirectUri = params.get("redirect_uri") ?? "";
+    const code = randomBytes(16).toString("hex");
+    this.feedCodes.set(code, {
+      clientId: params.get("client_id") ?? "",
+      redirectUri,
+      codeChallenge: params.get("code_challenge") ?? "",
+      expiresAt: Date.now() + (this.options.feedCodeTtlMs ?? 60_000),
+    });
+    const back = new URL(redirectUri);
+    back.searchParams.set("code", code);
+    back.searchParams.set("state", params.get("state") ?? "");
+    back.searchParams.set("iss", this.issuer);
+    return `${back.pathname}${back.search}`;
+  }
+
+  /** Faz vencer os códigos da conexão do feed já emitidos. */
+  expireFeedCodes(): void {
+    for (const pending of this.feedCodes.values()) pending.expiresAt = 0;
+  }
+
+  /** O dono recusa a conexão no marketplace. */
+  denyFeed(authorizationUrl: string): string {
+    const params = new URL(authorizationUrl).searchParams;
+    const back = new URL(params.get("redirect_uri") ?? "");
+    back.searchParams.set("error", "access_denied");
+    back.searchParams.set("state", params.get("state") ?? "");
+    return `${back.pathname}${back.search}`;
+  }
+
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const path = new URL(request.url ?? "/", this.issuer).pathname;
     if (request.method === "GET" && path === "/.well-known/openid-configuration") {
@@ -101,6 +174,12 @@ export class FakeMarketplace {
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none"],
         client_id_metadata_document_supported: true,
+        ...(this.options.feedConnection === false
+          ? {}
+          : {
+              feed_authorization_endpoint: `${this.issuer}/feed/authorize`,
+              feed_credential_endpoint: `${this.issuer}/feed/credential`,
+            }),
       });
     }
     if (request.method === "GET" && path === "/jwks") {
@@ -111,7 +190,47 @@ export class FakeMarketplace {
       this.token(new URLSearchParams(await readBody(request)), response);
       return;
     }
+    if (request.method === "POST" && path === "/feed/credential") {
+      const body = await readBody(request);
+      this.feedRequests.push({ contentType: request.headers["content-type"] ?? "", body });
+      this.feedCredential(new URLSearchParams(body), response);
+      return;
+    }
     json(response, 404, { error: "not_found" });
+  }
+
+  private feedCredential(body: URLSearchParams, response: ServerResponse): void {
+    const code = body.get("code") ?? "";
+    const pending = this.feedCodes.get(code);
+    // Uso único: o código sai da lista na primeira tentativa, aceita ou não.
+    this.feedCodes.delete(code);
+    const verifier = body.get("code_verifier") ?? "";
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const reason = !pending
+      ? "código desconhecido ou já usado"
+      : pending.expiresAt <= Date.now()
+        ? "código vencido"
+        : body.get("grant_type") !== "authorization_code"
+          ? "grant_type"
+          : body.get("client_id") !== pending.clientId
+            ? "client_id"
+            : body.get("redirect_uri") !== pending.redirectUri
+              ? "redirect_uri"
+              : challenge !== pending.codeChallenge
+                ? "PKCE"
+                : !body.get("feed_token") || !body.get("feed_url")
+                  ? "sem a chave"
+                  : undefined;
+    if (reason) {
+      this.feedErrors.push(reason);
+      json(response, 400, { error: "invalid_grant" });
+      return;
+    }
+    this.feedCredentials.push({
+      feedUrl: body.get("feed_url") ?? "",
+      feedToken: body.get("feed_token") ?? "",
+    });
+    json(response, 200, { connected: true });
   }
 
   private token(body: URLSearchParams, response: ServerResponse): void {

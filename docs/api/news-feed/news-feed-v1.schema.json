@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Feed de Novidades do Open Real Estate 1.0",
+  "description": "Resposta de NEWS_FEED_URL (Envelope) e conteúdo de payload depois de conferida a assinatura (Feed). Gerado por npm run news:schema a partir de src/news/contract.ts.",
+  "$defs": {
+    "Envelope": {
+      "type": "object",
+      "required": ["format", "keyId", "payload", "signature"],
+      "properties": {
+        "format": {
+          "type": "string",
+          "const": "ore-signed-json"
+        },
+        "keyId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "description": "Identificador da chave pública que confere a assinatura."
+        },
+        "payload": {
+          "type": "string",
+          "description": "O feed (NewsFeed) em JSON, como texto."
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{86}$",
+          "description": "Assinatura Ed25519 dos bytes UTF-8 de payload, em base64url sem preenchimento."
+        }
+      },
+      "description": "Resposta de NEWS_FEED_URL."
+    },
+    "Feed": {
+      "type": "object",
+      "required": ["version", "generatedAt", "expiresAt", "items"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^\\d{1,4}\\.\\d{1,4}$",
+          "description": "Versão do contrato, MAJOR.MINOR (atual: 1.0)."
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Quando o feed foi gerado. Feed mais antigo que o guardado é recusado."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Depois desta data o feed não é aceito."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "date", "type", "title", "body"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+                "description": "Identificador estável do item."
+              },
+              "date": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Data de publicação (ISO 8601)."
+              },
+              "type": {
+                "enum": ["security", "release", "tip", "marketplace", "community"],
+                "description": "security, release, tip, marketplace ou community."
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "Título em texto simples."
+              },
+              "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000,
+                "description": "Texto em Markdown limitado: parágrafos, **negrito**, *itálico*, listas (- ou 1.) e [links](https://...)."
+              },
+              "link": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "Endereço https para saber mais, de um prefixo da lista permitida."
+              },
+              "audience": {
+                "type": "object",
+                "properties": {
+                  "versions": {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "string",
+                        "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+                        "description": "Versão mínima, inclusiva (X.Y.Z)."
+                      },
+                      "max": {
+                        "type": "string",
+                        "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+                        "description": "Versão máxima, exclusiva (X.Y.Z)."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Faixa da versão instalada."
+                  },
+                  "states": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{2}$",
+                      "description": "Sigla da UF."
+                    },
+                    "minItems": 1,
+                    "maxItems": 27,
+                    "description": "UFs dos municípios dos imóveis cadastrados."
+                  },
+                  "cities": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1000000,
+                      "maximum": 9999999,
+                      "description": "Código IBGE do município (7 dígitos)."
+                    },
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "description": "Municípios dos imóveis cadastrados."
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "enum": ["owner", "assistant", "broker"],
+                      "description": "Papel no painel: owner, assistant ou broker."
+                    },
+                    "minItems": 1,
+                    "description": "Papel de quem abre o painel."
+                  },
+                  "marketplace": {
+                    "type": "boolean",
+                    "description": "true: só com conexão ativa ao marketplace; false: só sem."
+                  }
+                },
+                "description": "Público do item. Um filtro que a instalação não conhece esconde o item (MINOR do contrato)."
+              }
+            },
+            "description": "Novidade mostrada no painel."
+          },
+          "maxItems": 100,
+          "description": "Até 100 itens."
+        }
+      },
+      "description": "Conteúdo de payload, depois de conferida a assinatura."
+    },
+    "Item": {
+      "type": "object",
+      "required": ["id", "date", "type", "title", "body"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "Identificador estável do item."
+        },
+        "date": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data de publicação (ISO 8601)."
+        },
+        "type": {
+          "enum": ["security", "release", "tip", "marketplace", "community"],
+          "description": "security, release, tip, marketplace ou community."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Título em texto simples."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Texto em Markdown limitado: parágrafos, **negrito**, *itálico*, listas (- ou 1.) e [links](https://...)."
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Endereço https para saber mais, de um prefixo da lista permitida."
+        },
+        "audience": {
+          "type": "object",
+          "properties": {
+            "versions": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "string",
+                  "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+                  "description": "Versão mínima, inclusiva (X.Y.Z)."
+                },
+                "max": {
+                  "type": "string",
+                  "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+                  "description": "Versão máxima, exclusiva (X.Y.Z)."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Faixa da versão instalada."
+            },
+            "states": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$",
+                "description": "Sigla da UF."
+              },
+              "minItems": 1,
+              "maxItems": 27,
+              "description": "UFs dos municípios dos imóveis cadastrados."
+            },
+            "cities": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1000000,
+                "maximum": 9999999,
+                "description": "Código IBGE do município (7 dígitos)."
+              },
+              "minItems": 1,
+              "maxItems": 500,
+              "description": "Municípios dos imóveis cadastrados."
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "enum": ["owner", "assistant", "broker"],
+                "description": "Papel no painel: owner, assistant ou broker."
+              },
+              "minItems": 1,
+              "description": "Papel de quem abre o painel."
+            },
+            "marketplace": {
+              "type": "boolean",
+              "description": "true: só com conexão ativa ao marketplace; false: só sem."
+            }
+          },
+          "description": "Público do item. Um filtro que a instalação não conhece esconde o item (MINOR do contrato)."
+        }
+      },
+      "description": "Novidade mostrada no painel."
+    },
+    "Audience": {
+      "type": "object",
+      "properties": {
+        "versions": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "string",
+              "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+              "description": "Versão mínima, inclusiva (X.Y.Z)."
+            },
+            "max": {
+              "type": "string",
+              "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+              "description": "Versão máxima, exclusiva (X.Y.Z)."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Faixa da versão instalada."
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "description": "Sigla da UF."
+          },
+          "minItems": 1,
+          "maxItems": 27,
+          "description": "UFs dos municípios dos imóveis cadastrados."
+        },
+        "cities": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1000000,
+            "maximum": 9999999,
+            "description": "Código IBGE do município (7 dígitos)."
+          },
+          "minItems": 1,
+          "maxItems": 500,
+          "description": "Municípios dos imóveis cadastrados."
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "enum": ["owner", "assistant", "broker"],
+            "description": "Papel no painel: owner, assistant ou broker."
+          },
+          "minItems": 1,
+          "description": "Papel de quem abre o painel."
+        },
+        "marketplace": {
+          "type": "boolean",
+          "description": "true: só com conexão ativa ao marketplace; false: só sem."
+        }
+      },
+      "description": "Público do item. Um filtro que a instalação não conhece esconde o item (MINOR do contrato)."
+    }
+  }
+}

@@ -780,6 +780,7 @@ export function automaticEnv(ctx) {
       smtpFrom: mail ? p.mailAddress : "",
     },
     { authSecret: secrets.authSecret, installCode: secrets.installCode },
+    "automatic",
   );
   entries.push({ name: "SITE_NAME", value: p.siteName, secret: false });
   return entries;
@@ -1099,7 +1100,7 @@ export function details(p) {
     p.domainMode === "temp"
       ? "e-mail        sem caixa de envio (o endereço temporário não tem e-mail)"
       : `e-mail        caixa ${MAIL_LOCAL_PART}@ no e-mail ativo do domínio, se houver; SMTP ${MAIL_SMTP.host}:${MAIL_SMTP.port}, remetente igual à caixa`,
-    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
+    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE, INSTALL_METHOD e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
     `origem        open-real-estate-${p.tag}.zip (release oficial), clonado da branch ${p.dist} de github.com/${p.repository}`,
   ];
 }

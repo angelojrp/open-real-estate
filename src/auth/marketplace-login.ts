@@ -3,6 +3,7 @@ import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { accounts } from "../db/schema.js";
+import { connectReturnUrl } from "../marketplace/connect.js";
 
 /**
  * "Entrar com Google" pela conta do marketplace (ADR-003 §6, issue #37).
@@ -47,13 +48,16 @@ export function marketplaceCallbackUrl(baseUrl: string, authBasePath: string): s
   return new URL(`${authBasePath}/callback/${MARKETPLACE_PROVIDER_ID}`, baseUrl).toString();
 }
 
-/** Documento de metadados do cliente, servido em CLIENT_METADATA_PATH. */
+/**
+ * Documento de metadados do cliente, servido em CLIENT_METADATA_PATH. Lista os
+ * dois retornos: a entrada com Google (#37) e a conexão do feed (#206).
+ */
 export function clientMetadata(baseUrl: string, authBasePath: string, siteName: string) {
   return {
     client_id: clientMetadataUrl(baseUrl),
     client_name: siteName,
     client_uri: new URL("/", baseUrl).toString(),
-    redirect_uris: [marketplaceCallbackUrl(baseUrl, authBasePath)],
+    redirect_uris: [marketplaceCallbackUrl(baseUrl, authBasePath), connectReturnUrl(baseUrl)],
     grant_types: ["authorization_code"],
     response_types: ["code"],
     token_endpoint_auth_method: "none",

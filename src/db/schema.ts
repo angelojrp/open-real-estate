@@ -8,6 +8,7 @@ import {
   decimal,
   index,
   int,
+  mediumtext,
   mysqlTable,
   primaryKey,
   smallint,
@@ -36,7 +37,11 @@ import type { TrafficSource } from "../stats/model.js";
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
   key: varchar("key", { length: 100 }).primaryKey(),
-  value: text("value").notNull(),
+  /**
+   * MEDIUMTEXT (até 16 MiB): o feed de Novidades guardado (#204) pode passar dos
+   * 64 KiB de um TEXT, porque a resposta aceita vai até 256 KiB.
+   */
+  value: mediumtext("value").notNull(),
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
 
@@ -163,6 +168,23 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
 });
 
 /**
+ * Novidades já lidas (ADR-014 §4, #204), por pessoa. A marca fica só no banco
+ * da instalação e nada sobre leitura sai dela. item_id é o id do item no feed;
+ * ao guardar um feed novo, as marcas de itens que saíram dele são apagadas.
+ */
+export const newsReads = mysqlTable(
+  "news_reads",
+  {
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: varchar("item_id", { length: 64 }).notNull(),
+    readAt: datetime("read_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.itemId] })],
+);
+
+/**
  * Credenciais de somente leitura do feed do marketplace (ADR-004, #27). Guarda
  * só o SHA-256 da chave, mostrada ao dono uma única vez. No máximo uma ativa
  * (revoked_at null); revogar grava a data e a próxima consulta é recusada.
@@ -179,12 +201,43 @@ export const marketplaceCredentials = mysqlTable(
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
+    /**
+     * Como a chave chegou ao marketplace (#206): "manual" (o dono copiou e
+     * colou) ou "redirect" (entregue pela instalação depois da aprovação).
+     */
+    connectedVia: varchar("connected_via", { length: 16 })
+      .$type<"manual" | "redirect">()
+      .notNull()
+      .default("manual"),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),
     revokedAt: datetime("revoked_at", { fsp: 3 }),
   },
   (table) => [index("marketplace_credentials_revoked_at_idx").on(table.revokedAt)],
+);
+
+/**
+ * Pedidos de conexão com o marketplace em andamento (#206): o dono foi ao
+ * marketplace aprovar e ainda não voltou. Guarda o hash do state e o
+ * code_verifier do PKCE; o retorno apaga a linha (uso único) e a linha vencida
+ * não vale. Nenhuma chave do feed passa por aqui.
+ */
+export const marketplaceConnectionRequests = mysqlTable(
+  "marketplace_connection_requests",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** SHA-256 do state, em hexadecimal. */
+    stateHash: char("state_hash", { length: 64 }).notNull().unique(),
+    codeVerifier: varchar("code_verifier", { length: 128 }).notNull(),
+    /** Dono que começou o pedido: só ele conclui. */
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("marketplace_connection_requests_expires_at_idx").on(table.expiresAt)],
 );
 
 /**

@@ -90,7 +90,10 @@ describe("entrar com Google pela conta do marketplace", async () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       client_id: `${TEST_BASE_URL}/oauth/client-metadata.json`,
-      redirect_uris: [`${TEST_BASE_URL}/api/auth/callback/marketplace`],
+      redirect_uris: [
+        `${TEST_BASE_URL}/api/auth/callback/marketplace`,
+        `${TEST_BASE_URL}/painel/marketplace/retorno`,
+      ],
       grant_types: ["authorization_code"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",

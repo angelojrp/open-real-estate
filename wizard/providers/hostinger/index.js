@@ -111,7 +111,7 @@ const hostinger = {
         "Crie uma variável para cada linha abaixo, com o nome e o valor exatos. Se o painel aceitar um arquivo .env, use **Baixar .env**.",
         "Salve. Salvar reinicia a aplicação.",
       ],
-      produces: ["NODE_ENV", "MIGRATE_ON_START", "AUTH_SECRET", "INSTALL_CODE"],
+      produces: ["NODE_ENV", "MIGRATE_ON_START", "AUTH_SECRET", "INSTALL_CODE", "INSTALL_METHOD"],
     },
     {
       id: "publish",

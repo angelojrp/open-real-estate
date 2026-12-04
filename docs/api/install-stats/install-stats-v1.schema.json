@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "version",
+    "installationId",
+    "week",
+    "app",
+    "database",
+    "node",
+    "installMethod",
+    "publishedOffers",
+    "features",
+    "uf"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Versão do contrato, MAJOR.MINOR (atual: 1.0)."
+    },
+    "installationId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "UUID v4 aleatório, gerado quando o dono liga as estatísticas. Desligar apaga; ligar de novo gera outro."
+    },
+    "week": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Segunda-feira da semana do envio (AAAA-MM-DD, horário de Brasília)."
+    },
+    "app": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,6}$",
+          "description": "Versão do Open Real Estate (X.Y.Z)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "database": {
+      "type": "object",
+      "required": ["engine", "version"],
+      "properties": {
+        "engine": {
+          "enum": ["mysql", "mariadb"],
+          "description": "Banco de dados."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d{1,4}\\.\\d{1,4}$",
+          "description": "Versão do banco, só MAJOR.MINOR."
+        }
+      },
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^\\d{1,4}\\.\\d{1,4}$",
+          "description": "Versão do Node.js, só MAJOR.MINOR."
+        }
+      },
+      "additionalProperties": false
+    },
+    "installMethod": {
+      "enum": ["automatic", "guided", "manual", "unknown"],
+      "description": "Forma de instalação (INSTALL_METHOD)."
+    },
+    "publishedOffers": {
+      "enum": ["0", "1-10", "11-50", "51+"],
+      "description": "Faixa das ofertas no ar, calculada no envio."
+    },
+    "features": {
+      "type": "object",
+      "required": ["marketplace", "portals", "team"],
+      "properties": {
+        "marketplace": {
+          "type": "boolean",
+          "description": "Conexão ativa com o marketplace."
+        },
+        "portals": {
+          "type": "boolean",
+          "description": "Feed dos portais ligado."
+        },
+        "team": {
+          "type": "boolean",
+          "description": "Mais de uma pessoa com acesso ao painel."
+        }
+      },
+      "additionalProperties": false
+    },
+    "uf": {
+      "anyOf": [
+        {
+          "enum": [
+            "AC",
+            "AL",
+            "AM",
+            "AP",
+            "BA",
+            "CE",
+            "DF",
+            "ES",
+            "GO",
+            "MA",
+            "MG",
+            "MS",
+            "MT",
+            "PA",
+            "PB",
+            "PE",
+            "PI",
+            "PR",
+            "RJ",
+            "RN",
+            "RO",
+            "RR",
+            "RS",
+            "SC",
+            "SE",
+            "SP",
+            "TO"
+          ],
+          "description": "Sigla da UF."
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "UF escolhida pelo dono numa caixa à parte; null sem a caixa marcada."
+    }
+  },
+  "additionalProperties": false,
+  "description": "Corpo do POST que a instalação envia a STATS_URL, só com a escolha do dono. Gerado por npm run install-stats:schema a partir de src/install-stats/contract.ts. Lista fechada de campos (ADR-014 §6).",
+  "title": "Estatísticas anônimas da instalação do Open Real Estate 1.0"
+}

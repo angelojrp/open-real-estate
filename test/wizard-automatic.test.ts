@@ -143,6 +143,7 @@ describe("wizard automático: instalação do zero", () => {
       SITE_NAME: "Imobiliária Exemplo",
       MEDIA_DIR: `/home/${ACCOUNT}/domains/${domain}/storage/media`,
       MIGRATE_ON_START: true,
+      INSTALL_METHOD: "automatic",
     });
     expect(Object.keys(env).some((key) => key.startsWith("SMTP_"))).toBe(false);
     const url = new URL(config.DATABASE_URL);

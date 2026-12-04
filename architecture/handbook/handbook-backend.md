@@ -30,7 +30,7 @@ src/
   owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
-  marketplace/     feed do marketplace (#27): contrato (contract.ts), chave e escolha das ofertas (credentials.ts), montagem (feed.ts), OpenAPI (openapi.ts)
+  marketplace/     feed do marketplace (#27): contrato (contract.ts), chave e escolha das ofertas (credentials.ts), conexão por redirecionamento (connect.ts), montagem (feed.ts), OpenAPI (openapi.ts)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
@@ -187,7 +187,7 @@ app.post("/:id/remover", { schema: { params, body }, onRequest: requireOwner }, 
 
 ## 7. Checklist de segurança
 
-Use em toda mudança que envolva autenticação, formulários, upload, dados pessoais ou o feed do marketplace.
+Use em toda mudança que envolva autenticação, formulários, upload, dados pessoais, o feed do marketplace ou a comunicação com o projeto (Novidades e estatísticas).
 
 **Sessão e acesso**
 
@@ -233,10 +233,20 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 **Feed do marketplace**
 
 - [ ] Credencial de somente leitura, guardada como hash, revogável ([§8.5](#85-feed-do-marketplace-27)).
+- [ ] Conexão por redirecionamento (#206): só o dono; `state` de uso único, ligado ao dono e com validade; PKCE S256; entrega da chave só à origem de `MARKETPLACE_URL`, sem seguir redirecionamentos; chave fora da tela, da URL e do log.
 - [ ] Só ofertas autorizadas e sem dados internos nem dados de terceiros (proprietário, contatos, visitas, alertas): leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato.
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
 - [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
+
+**Comunicação com o projeto ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))**: Novidades e estatísticas anônimas. Detalhes em [§8.10](#810-novidades-e-estatísticas-anônimas-da-instalação-adr-014).
+
+- [ ] Feed das Novidades descartado inteiro sem assinatura Ed25519 válida sobre os bytes de `payload`, com `keyId` de uma chave pública do código; também descartado se for mais antigo que o guardado ou estiver vencido.
+- [ ] Conteúdo das Novidades escapado antes de qualquer marcação: título em texto simples, texto só com o Markdown limitado (parágrafos, ênfase, listas, links), sem HTML, imagem nem `style`; `make xss` verde.
+- [ ] Links das Novidades só `https`, sem usuário e senha, com prefixo da lista permitida de `trust.ts` e `rel="noopener noreferrer"`; item com link fora da lista é descartado.
+- [ ] Busca das Novidades sem querystring acrescentada, cookie, `Authorization`, versão no `User-Agent` nem cabeçalho condicional; com `redirect: "error"`, tempo-limite e limite de tamanho. Teste confere a requisição.
+- [ ] Nenhuma estatística sai sem a escolha "Informar" do dono, e o envio tem só os campos da lista fechada (schema com `additionalProperties: false`). Teste confere os dois.
+- [ ] Log das duas tarefas sem o conteúdo do feed, sem o corpo enviado e sem o id da instalação.
 
 ---
 
@@ -419,18 +429,21 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 | Peça | Onde |
 | --- | --- |
 | Schemas do contrato (`Feed`, `FeedOffer`...), `FEED_VERSION`, `FEED_PATH` e o limite | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) |
-| Chave (`createConnection`, `revokeConnection`, `verifyToken`, `bearerToken`) e escolha das ofertas (`setOfferSharing`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Chave (`createConnection`, `activateToken`, `revokeConnection`, `verifyToken`, `bearerToken`) e escolha das ofertas (`setOfferSharing`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Conexão por redirecionamento (#206): descoberta, pedido com `state` e PKCE, consumo do pedido e entrega da chave | [`src/marketplace/connect.ts`](../../src/marketplace/connect.ts) |
 | Montagem do feed (`loadFeed`, `feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) |
 | OpenAPI e exemplo (`feedOpenApi`, `FEED_EXAMPLE`); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
 | Rota `GET /api/marketplace/v1/offers` | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
 | Tela `/painel/marketplace` (só o dono) e o bloco na tela de Segurança | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
-| Tabela `marketplace_credentials` e coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
+| Tabelas `marketplace_credentials` e `marketplace_connection_requests`, coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 
 ### Faça / não faça
 
 - **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { marketplace: true })`, que soma o filtro de divulgação ao de publicada e disponível e já corta a localização.
 - **Faça:** um campo novo no feed entra primeiro no schema de `contract.ts`, como opcional (`null` quando sem valor), sobe o MINOR de `FEED_VERSION` e regenera o OpenAPI (`npm run feed:openapi`). O teste falha se o arquivo de `docs/api/` ficar diferente.
-- **Faça:** mude a chave só por `createConnection` e `revokeConnection`. A chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`).
+- **Faça:** mude a chave só por `createConnection`, `activateToken` e `revokeConnection`. No copiar e colar, a chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`). No redirecionamento (#206), só existe no corpo do `POST` ao `feed_credential_endpoint`, e só é ativada depois do `2xx`.
+- **Faça:** no retorno do redirecionamento, consuma o pedido do `state` (`consumeConnectionRequest`) antes de qualquer outra conferência, para que ele seja de uso único mesmo com `error` ou código ausente. Chamadas ao marketplace usam `redirect: "error"`, prazo e só endereços da mesma origem de `MARKETPLACE_URL`.
+- **Não faça:** registre no log o código, o `state` ou o `code_verifier` do redirecionamento, nem mostre a chave entregue ao marketplace.
 - **Não faça:** aceite a chave pela URL, grave-a no banco ou no log, nem a compare em texto: o banco guarda e consulta o SHA-256.
 - **Não faça:** tire campo, troque o tipo ou o sentido de um campo no `/v1`. Mudança incompatível é um `/v2` ao lado.
 - **Não faça:** devolva no feed algo que o anúncio do site não mostra.
@@ -528,6 +541,45 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 - **Faça:** monte as imagens no navegador, com a foto do próprio site (`/fotos`, mesma origem) e os dados em atributos `data-*`. Nada de script inline, imagem de terceiros nem processamento no servidor.
 - **Não faça:** grave o texto editado: ele fica no navegador de quem divulga.
 - **Não faça:** abra a tela ou o link curto para rascunho: a tela pede oferta publicada e disponível, e o link curto, imóvel já publicado.
+
+---
+
+## 8.10. Novidades e estatísticas anônimas da instalação ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))
+
+Novidades implementadas na #204; estatísticas anônimas na #205. Regras no blueprint (seções `news` e `install_stats`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md); para quem publica o feed, o [guia do contrato](../../docs/api/news-feed/README.md); para quem recebe as estatísticas, o [guia do envio](../../docs/api/install-stats/README.md).
+
+| Peça | Onde |
+| --- | --- |
+| Contrato do feed (schemas TypeBox) | [`src/news/contract.ts`](../../src/news/contract.ts) |
+| Chaves públicas e prefixos de link permitidos | [`src/news/trust.ts`](../../src/news/trust.ts) |
+| Busca, assinatura, feed guardado e disparo depois da resposta | [`src/news/fetch.ts`](../../src/news/fetch.ts) |
+| Markdown limitado | [`src/news/markdown.ts`](../../src/news/markdown.ts) |
+| Segmentação local e o que cada pessoa vê | [`src/news/audience.ts`](../../src/news/audience.ts), [`src/news/news.ts`](../../src/news/news.ts) |
+| Marcas de lida (`news_reads`) | [`src/news/reads.ts`](../../src/news/reads.ts) |
+| Cartão e faixa no Início, página `/painel/novidades` | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx), [`src/routes/panel/news.tsx`](../../src/routes/panel/news.tsx), [`src/views/news.tsx`](../../src/views/news.tsx) |
+| Novidades da semana no resumo | [`src/pending/digest.ts`](../../src/pending/digest.ts) |
+| Contrato das estatísticas (schema fechado, faixas) | [`src/install-stats/contract.ts`](../../src/install-stats/contract.ts) |
+| Escolha do dono, id e chaves de `app_settings` | [`src/install-stats/consent.ts`](../../src/install-stats/consent.ts) |
+| Coleta dos campos no momento do envio | [`src/install-stats/collect.ts`](../../src/install-stats/collect.ts) |
+| Reivindicação da semana, envio e último envio | [`src/install-stats/send.ts`](../../src/install-stats/send.ts) |
+| Passo final do `/instalar`, aviso único no Início e `/painel/estatisticas-anonimas` | [`src/routes/installer.tsx`](../../src/routes/installer.tsx), [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx), [`src/routes/panel/install-stats.tsx`](../../src/routes/panel/install-stats.tsx), [`src/views/install-stats.tsx`](../../src/views/install-stats.tsx) |
+| Contratos publicados | [`docs/api/news-feed/`](../../docs/api/news-feed/README.md) e [`docs/api/install-stats/`](../../docs/api/install-stats/README.md) (`npm run news:schema`, `npm run install-stats:schema`) |
+| Variáveis | `NEWS_FEED_URL`, `STATS_URL` e `INSTALL_METHOD` em [`src/config.ts`](../../src/config.ts) |
+
+### Faça / não faça
+
+- **Faça:** confira a assinatura Ed25519 sobre os bytes de `payload` **antes** do parse, e só depois valide o schema, a versão, `generatedAt` e `expiresAt`. Qualquer falha descarta o feed inteiro e mantém o guardado, que deixa de aparecer quando passa do `expiresAt` dele.
+- **Faça:** renderize o texto das Novidades só pelo renderizador do Markdown limitado, que escapa tudo antes de gerar as tags permitidas. Título é texto simples. Todo link passa pela lista de prefixos de `trust.ts`; item com link fora dela é descartado.
+- **Faça:** aplique os filtros de público na instalação, com os dados dela; filtro desconhecido esconde o item.
+- **Faça:** monte o envio das estatísticas só pelo schema do contrato, com `additionalProperties: false`, e calcule as faixas no momento do envio. Guarde o JSON enviado byte a byte para "Ver o que é enviado".
+- **Faça:** dispare as duas tarefas no hook `onResponse`, sem segurar a resposta, com tempo-limite curto e nova tentativa só depois de uma hora; reivindique a semana das estatísticas no banco antes de enviar.
+- **Não faça:** acrescente querystring, cookie, `Authorization`, versão no `User-Agent` ou cabeçalho condicional (`If-None-Match`, `If-Modified-Since`) na busca das Novidades.
+- **Não faça:** leia o id das estatísticas, ou qualquer dado do site, no módulo das Novidades, nem use a busca delas para contar instalações.
+- **Não faça:** acrescente um campo às estatísticas sem emendar a lista fechada do ADR-014. Domínio, nome, contatos, município e números exatos nunca entram.
+- **Não faça:** envie estatística sem a escolha "Informar" do dono, nem leia o corpo da resposta do envio como instrução.
+- **Não faça:** ponha a chave pública ou a lista de links em variável de ambiente: as duas ficam no código, revisadas como o resto.
+- **Faça:** confira cada item à parte (`acceptItem`): o item fora do schema ou com link fora da lista sai sozinho, e o resto do feed vale. Revalide o feed guardado ao ler do banco, como a consulta de versões.
+- **Faça:** mostre o texto pela variável `safeBody` de `renderNewsMarkdown`, nunca com `safe` desligado em outra string. O renderizador só gera `p`, `strong`, `em`, `ul`, `ol`, `li` e `a`.
 
 ---
 

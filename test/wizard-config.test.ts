@@ -138,7 +138,12 @@ describe("variáveis geradas x ConfigSchema da aplicação", () => {
       MIGRATE_ON_START: true,
       AUTH_SECRET: secrets.authSecret,
       INSTALL_CODE: secrets.installCode,
+      // Estatísticas anônimas (ADR-014): o assistente guiado se identifica.
+      INSTALL_METHOD: "guided",
     });
+    expect(loadConfig(asEnv(buildEnv(wizardData(), secrets, "automatic"))).INSTALL_METHOD).toBe(
+      "automatic",
+    );
     expect(config.SMTP_HOST).toBeUndefined();
     expect(entries.map((entry) => entry.name)).not.toContain("SMTP_HOST");
   });

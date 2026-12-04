@@ -18,6 +18,8 @@ import {
 } from "../auth/users.js";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
+import { saveConsent } from "../install-stats/consent.js";
+import type { InstallStatsService } from "../install-stats/send.js";
 import {
   checkDatabase,
   checkEnvironment,
@@ -27,6 +29,12 @@ import {
 import { COLOR_PATTERN, DEFAULT_COLOR, identityRows, type SiteSettings } from "../site/settings.js";
 import { CsrfField } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
+import {
+  parseStatsChoice,
+  StatsChoiceBody,
+  StatsChoiceForm,
+  StatsFieldList,
+} from "../views/install-stats.js";
 import { Layout } from "../views/layout.js";
 import { EMAIL_MISSING_WARNING } from "../views/panel.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
@@ -94,6 +102,8 @@ export interface InstallerOptions {
   email: AppMailer;
   /** As migrações falharam na inicialização (modo de manutenção). */
   migrationFailed?: boolean;
+  /** Estatísticas anônimas (#205): a escolha é o passo final, com STATS_URL definido. */
+  stats: InstallStatsService;
 }
 
 const STATUS_LABELS: Record<EnvironmentCheck["status"], string> = {
@@ -374,8 +384,14 @@ function PasskeyStep({
  */
 export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = async (
   app,
-  { db, auth, site, config, mailer, email, migrationFailed = false },
+  { db, auth, site, config, mailer, email, migrationFailed = false, stats },
 ) => {
+  /**
+   * Passo final (#205): a escolha das estatísticas anônimas, só com STATS_URL
+   * definido. Sem ele, a instalação termina no painel.
+   */
+  const STATS_STEP = "/instalar/estatisticas";
+  const finalStep = () => (stats.enabled ? STATS_STEP : "/painel");
   const page = async (body: JSX.Element, heading = "Instalação", scripts = PASSKEY_SCRIPTS) => {
     const { name } = await site.identity().catch(() => ({ name: config.SITE_NAME }));
     return (
@@ -507,7 +523,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
         ),
       );
     }
-    const next = email.source() === "hosting" ? "/painel" : "/instalar/email";
+    const next = email.source() === "hosting" ? finalStep() : "/instalar/email";
     return reply.send(
       await page(
         <PasskeyStep emailConfigured={mailer.isConfigured()} next={next} />,
@@ -629,7 +645,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
             values={state.values}
             error={state.error}
             errors={state.errors}
-            skipHref="/painel"
+            skipHref={finalStep()}
           />
         </section>
       </>,
@@ -662,7 +678,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       reply.header("cache-control", "no-store");
       const owner = await ownerOf(request, reply);
       if (!owner) return reply.redirect((await installed()) ? "/entrar" : "/instalar", 303);
-      if (email.source() === "hosting") return reply.redirect("/painel", 303);
+      if (email.source() === "hosting") return reply.redirect(finalStep(), 303);
       reply.type("text/html; charset=utf-8");
       if (request.query.pronto && email.source() === "panel") {
         return reply.send(
@@ -676,8 +692,8 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
                 </span>
               </p>
               <p>
-                <a class="btn btn-primary" href="/painel">
-                  Ir para o painel
+                <a class="btn btn-primary" href={finalStep()}>
+                  {stats.enabled ? "Continuar" : "Ir para o painel"}
                 </a>
               </p>
             </>,
@@ -724,13 +740,88 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
         siteName: name,
       });
       if (result.ok) return reply.redirect("/instalar/email?pronto=1", 303);
-      if (result.status === 409) return reply.redirect("/painel", 303);
+      if (result.status === 409) return reply.redirect(finalStep(), 303);
       const html = await emailPage(reply, owner.user.email, {
         values: typedEmailValues(request.body),
         error: result.error,
         errors: result.errors,
       });
       return reply.code(result.status).type("text/html; charset=utf-8").send(html);
+    },
+  );
+
+  // ── Passo final (opcional): estatísticas anônimas (#205, ADR-014 §7) ──
+
+  const statsPage = (reply: FastifyReply, error?: string) =>
+    page(
+      <>
+        <p>
+          Último passo: quer ajudar o projeto com estatísticas anônimas? O Open Real Estate não sabe
+          quantos sites estão no ar nem em quais versões. Com esses números, o projeto sabe quantas
+          instalações uma correção de segurança precisa alcançar e quais bancos e versões do Node.js
+          manter. Nada é enviado sem a sua escolha, e você muda depois em Painel › Estatísticas
+          anônimas.
+        </p>
+        <section class="stack">
+          <h2>Estatísticas anônimas (opcional)</h2>
+          <StatsFieldList />
+          <StatsChoiceForm csrf={reply.generateCsrf()} action={STATS_STEP} error={error} />
+        </section>
+      </>,
+      "Estatísticas anônimas",
+      [],
+    );
+
+  /** O passo só vale para o dono, com STATS_URL e sem resposta ainda. */
+  const statsPending = async () => stats.enabled && (await stats.readConsent()) === null;
+
+  app.get(
+    STATS_STEP,
+    { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      const owner = await ownerOf(request, reply);
+      if (!owner) return reply.redirect((await installed()) ? "/entrar" : "/instalar", 303);
+      if (!(await statsPending())) return reply.redirect("/painel", 303);
+      return reply.type("text/html; charset=utf-8").send(await statsPage(reply));
+    },
+  );
+
+  app.post(
+    STATS_STEP,
+    {
+      schema: { body: StatsChoiceBody },
+      attachValidation: true,
+      // Sessão conferida antes do CSRF e da validação: sem ela, nada é lido.
+      onRequest: async (request, reply) => {
+        const owner = await ownerOf(request, reply);
+        if (!owner) {
+          return reply
+            .code(401)
+            .type("text/plain; charset=utf-8")
+            .send("Sessão inválida ou encerrada.");
+        }
+      },
+      preValidation: app.csrfProtection,
+      config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      if (!(await statsPending())) return reply.redirect("/painel", 303);
+      const choice = request.validationError
+        ? { error: "Escolha Informar ou Agora não." }
+        : parseStatsChoice(request.body);
+      if ("error" in choice) {
+        return reply
+          .code(400)
+          .type("text/html; charset=utf-8")
+          .send(await statsPage(reply, choice.error));
+      }
+      await saveConsent(db, choice, new Date());
+      stats.invalidate();
+      request.log.info({ share: choice.share }, "instalador: escolha das estatísticas gravada");
+      const code = choice.share ? "estatisticas-ligadas" : "estatisticas-recusadas";
+      return reply.redirect(`/painel?aviso=${code}`, 303);
     },
   );
 };

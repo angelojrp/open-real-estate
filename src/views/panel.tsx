@@ -97,6 +97,13 @@ const NAV: {
     icon: "download",
     ownerOnly: true,
   },
+  {
+    id: "estatisticas-anonimas",
+    href: "/painel/estatisticas-anonimas",
+    label: "Estatísticas anônimas",
+    icon: "chart",
+    ownerOnly: true,
+  },
   { id: "perfil", href: "/painel/perfil", label: "Meu perfil", icon: "users", brokerOnly: true },
   { id: "seguranca", href: "/painel/seguranca", label: "Segurança", icon: "shield" },
   { id: "email", href: "/painel/email", label: "E-mail de envio", icon: "mail", ownerOnly: true },

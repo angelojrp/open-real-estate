@@ -86,7 +86,7 @@ const other = {
         "Crie uma variável para cada linha abaixo, com o nome e o valor exatos. Se o painel aceitar colar um bloco ou enviar um arquivo .env, use **Copiar tudo** ou **Baixar .env**.",
         "Salve. Se o painel perguntar, reinicie a aplicação.",
       ],
-      produces: ["NODE_ENV", "MIGRATE_ON_START", "AUTH_SECRET", "INSTALL_CODE"],
+      produces: ["NODE_ENV", "MIGRATE_ON_START", "AUTH_SECRET", "INSTALL_CODE", "INSTALL_METHOD"],
     },
     {
       id: "publish",

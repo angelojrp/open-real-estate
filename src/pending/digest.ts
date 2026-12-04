@@ -6,6 +6,10 @@ import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
 import { countContacts } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
 import { type Role, users, weeklyDigests } from "../db/schema.js";
+import { loadInstallationProfile } from "../news/audience.js";
+import { NEWS_TYPE_LABELS, type NewsItem } from "../news/contract.js";
+import type { NewsFeedService } from "../news/fetch.js";
+import { weekNews } from "../news/news.js";
 import { AUTHORIZATION_TYPE_LABELS, expiryBadge } from "../owners/model.js";
 import { type ExpiringAuthorization, listExpiringAuthorizations } from "../owners/owners.js";
 import type { SiteSettings } from "../site/settings.js";
@@ -75,11 +79,13 @@ export interface DigestContent {
   newContacts: number;
   /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
+  /** Novidades do projeto da semana (#204), já filtradas para a pessoa: tipo e título. */
+  news?: Pick<NewsItem, "type" | "title">[];
 }
 
 /** Assunto e texto do resumo. O assunto não leva dado cadastrado, só números fixos. */
 export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
-  const { totals, previous, groups, newContacts, authorizations } = content;
+  const { totals, previous, groups, newContacts, authorizations, news = [] } = content;
   const count = pendingCount(groups) + newContacts + authorizations.length;
   const lines = [
     `Olá, ${content.name}.`,
@@ -124,6 +130,16 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
       lines.push("");
     }
   }
+  if (news.length > 0) {
+    lines.push(`Novidades do projeto na semana (${news.length}):`);
+    for (const item of news.slice(0, ITEMS_PER_GROUP)) {
+      lines.push(`- ${NEWS_TYPE_LABELS[item.type]}: ${item.title}`);
+    }
+    if (news.length > ITEMS_PER_GROUP) {
+      lines.push(`- e mais ${news.length - ITEMS_PER_GROUP} no painel`);
+    }
+    lines.push(`Leia no painel: ${content.baseUrl}/painel/novidades`, "");
+  }
   lines.push(
     `Abrir o painel: ${content.baseUrl}/painel`,
     "",
@@ -146,6 +162,8 @@ export interface DigestDeps {
   site: SiteSettings;
   baseUrl: string;
   log: FastifyBaseLogger;
+  /** Feed de Novidades guardado (#204): os itens da semana entram no resumo. */
+  news?: NewsFeedService;
 }
 
 export interface DigestRunResult {
@@ -208,8 +226,13 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
   );
   if (recipients.length === 0) return { week, sent: 0 };
 
-  const [identity, staleDays] = await Promise.all([site.identity(), readStaleDays(db)]);
+  const [identity, staleDays, feed] = await Promise.all([
+    site.identity(),
+    readStaleDays(db),
+    deps.news ? deps.news.current() : null,
+  ]);
   const { current, previous } = digestRanges(week);
+  const profile = feed && feed.items.length > 0 ? await loadInstallationProfile(db) : null;
   let sent = 0;
   for (const user of recipients) {
     if (!(await claimWeek(db, user.id, week, now))) continue;
@@ -234,6 +257,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         groups,
         newContacts: contactTotals.new,
         authorizations,
+        news: feed && profile ? weekNews(feed.items, profile, user.role, current) : [],
       });
       await mailer.send({ to: user.email, ...message });
       sent++;

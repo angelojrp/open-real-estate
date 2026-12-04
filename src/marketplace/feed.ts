@@ -1,6 +1,7 @@
 import { listPublishedOffers, offerWhatsapp, type PublicOffer } from "../catalog/catalog.js";
 import type { Database } from "../db/client.js";
 import type { SiteIdentity } from "../site/settings.js";
+import { INSTALLED_VERSION, parseVersion } from "../updates/releases.js";
 import { FEED_VERSION, type FeedData, type FeedOfferData } from "./contract.js";
 
 /**
@@ -28,6 +29,7 @@ export function buildFeed(
   return {
     version: FEED_VERSION,
     generatedAt: now.toISOString(),
+    installationVersion: parseVersion(INSTALLED_VERSION) ? INSTALLED_VERSION : null,
     advertiser: {
       name: identity.name,
       url: new URL("/", baseUrl).href,

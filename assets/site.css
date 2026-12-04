@@ -3753,3 +3753,42 @@ form.inline {
 [data-share-send][hidden] {
   display: none;
 }
+
+/* Novidades do projeto (#204, ADR-014) */
+.news-item h2 {
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.news-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.news-body p,
+.news-body ul,
+.news-body ol {
+  margin: 0;
+}
+.news-body ul,
+.news-body ol {
+  padding-left: 20px;
+}
+
+/* Estatísticas anônimas da instalação (#205, ADR-014) */
+.stats-json {
+  margin: 0;
+  padding: 12px;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--r-md);
+  background: var(--soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre;
+}
+.stats-fields {
+  margin: 0;
+  padding-left: 20px;
+}

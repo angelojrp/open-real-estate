@@ -70,6 +70,7 @@ Na área de variáveis de ambiente da aplicação, crie:
 | `AUTH_SECRET` | Um valor aleatório de pelo menos 32 caracteres, só para este site | 40 letras e números do gerador de senhas |
 | `INSTALL_CODE` | Outro valor aleatório, de pelo menos 12 caracteres. O instalador vai pedi-lo | 20 letras e números do gerador de senhas |
 | `MEDIA_DIR` | O caminho da pasta da etapa 2 | `/home/usuario_exemplo/arquivos-do-site` |
+| `INSTALL_METHOD` | `manual`, para dizer que o site foi instalado por este roteiro. Só é usado nas estatísticas anônimas, se você escolher informá-las | `manual` |
 
 O e-mail de envio não precisa de variáveis: você o configura na última etapa do instalador ou depois, em **Painel → E-mail de envio** (veja a etapa 7). Se preferir definir pela hospedagem, crie as variáveis abaixo. Elas têm precedência sobre o painel, que passa a mostrar os dados só para leitura; para mudar, altere as variáveis e reinicie a aplicação.
 
@@ -86,7 +87,7 @@ Cuidados:
 - Guarde o `AUTH_SECRET` no gerenciador de senhas e não o compartilhe. Se ele mudar, todas as sessões do painel são encerradas.
 - Não use o `INSTALL_CODE` em outro lugar. Quem souber o código antes de você concluir a instalação consegue criar o acesso de dono.
 - Deixe `TRUST_PROXY` vazio, a menos que a hospedagem informe o endereço do proxy que repassa o IP dos visitantes.
-- As demais variáveis têm valores padrão e não precisam ser criadas. Uma delas, `UPDATE_CHECK_URL`, permite desligar o aviso de versão nova: veja o [roteiro de atualização](updating.md#como-saber-que-há-versão-nova). Outra, `MARKETPLACE_URL`, liga o "Entrar com Google" pela conta do marketplace; vazia, a entrada é só por passkey e link por e-mail.
+- As demais variáveis têm valores padrão e não precisam ser criadas. Uma delas, `UPDATE_CHECK_URL`, permite desligar o aviso de versão nova: veja o [roteiro de atualização](updating.md#como-saber-que-há-versão-nova). `NEWS_FEED_URL` aponta para o feed de Novidades do projeto e `STATS_URL` para o envio das estatísticas anônimas; as duas começam vazias. Outra, `MARKETPLACE_URL`, liga o "Entrar com Google" pela conta do marketplace; vazia, a entrada é só por passkey e link por e-mail. O guia [O que a instalação busca e envia](privacy.md) lista todas as comunicações do site com serviços de fora e como desligar cada uma.
 
 ## 5. Publique o site
 
@@ -129,7 +130,8 @@ Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a ci
 
 1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e continuar**.
 2. Confirme com a digital, o rosto ou o PIN do aparelho.
-3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**. O painel abre.
+3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**.
+4. Se a instalação tiver o endereço das estatísticas (`STATS_URL`), escolha se quer informar as estatísticas anônimas: **Informar** ou **Agora não** (veja abaixo). O painel abre.
 
 Se a página fechar ou der erro antes da passkey, abra `/instalar` de novo nas 24 horas seguintes: ele pede só o código de instalação e volta para o cadastro da passkey.
 
@@ -147,6 +149,12 @@ O site usa uma caixa de e-mail para mandar o link de acesso e a recuperação po
 Clique em **Enviar e-mail de teste**. O site manda uma mensagem para o seu e-mail e só grava a configuração se ela sair. Se falhar, a tela diz o que conferir, e nada muda. A senha fica guardada cifrada e nunca volta à tela: depois de gravada, aparece "senha definida", e o campo em branco mantém a senha atual, se o servidor e o usuário não mudarem.
 
 Se as variáveis `SMTP_*` estiverem definidas na hospedagem, esta etapa é pulada.
+
+### Estatísticas anônimas (opcional)
+
+O último passo pergunta se você quer ajudar o projeto com estatísticas anônimas: uma vez por semana, a versão, o banco, a faixa de ofertas no ar e quais recursos o site usa, sem o domínio, o nome do site nem nenhum dado de pessoas. Nenhuma opção vem marcada, e nada sai sem você clicar em **Informar**. A UF só vai se você marcar a caixa dela. Você muda a escolha e vê o conteúdo exato do último envio em **Painel → Estatísticas anônimas**. O guia [O que a instalação busca e envia](privacy.md#estatísticas-anônimas-da-instalação) lista os campos.
+
+Enquanto `STATS_URL` estiver vazio, este passo não aparece.
 
 ### Sem passkey no navegador
 

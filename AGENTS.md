@@ -21,5 +21,5 @@ Regras:
 1. Antes de qualquer tarefa de código, identifique o escopo (**backend** ou **infra**) e leia o handbook correspondente: [backend](architecture/handbook/handbook-backend.md) ou [infra](architecture/handbook/handbook-infra.md). Se a tarefa cruza escopos, leia todos os afetados.
 2. Em caso de conflito, o blueprint YAML prevalece sobre o handbook. Corrija o handbook quando notar divergência.
 3. Quando um ADR mudar uma regra, atualize o blueprint e o handbook no mesmo PR.
-4. Toda mudança que envolva autenticação, upload, dados pessoais ou o feed do marketplace segue o [checklist de segurança](architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
+4. Toda mudança que envolva autenticação, upload, dados pessoais, o feed do marketplace ou a comunicação com o projeto (Novidades e estatísticas) segue o [checklist de segurança](architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
 5. Antes de abrir PR, rode `make verify`.

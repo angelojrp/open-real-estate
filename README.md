@@ -10,6 +10,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [MVP](docs/product/mvp.md) | Funcionalidades do MVP, critérios de aceite e próximas etapas |
 | [Roteiro de instalação](docs/guides/installation.md) | Passo a passo para instalar o site numa hospedagem compartilhada |
 | [Roteiro de atualização](docs/guides/updating.md) | Como passar para uma versão nova sem perder banco e fotos |
+| [O que a instalação busca e envia](docs/guides/privacy.md) | Cada comunicação do site com serviços de fora, o que vai nela e como desligar |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
 | [Pesquisa](docs/research/competitors.md), [padrões](docs/research/existing-standards.md) e [mapeamento VRSync e RESO](docs/research/vrsync-reso-mapping.md) | Referências de produto, formatos de dados a estudar e como os dados do projeto se traduzem neles |

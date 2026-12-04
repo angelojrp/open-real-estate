@@ -30,6 +30,8 @@ export function hashToken(token: string): string {
 export interface MarketplaceConnection {
   id: string;
   tokenHint: string;
+  /** "manual": o dono copiou a chave; "redirect": a instalação a entregou (#206). */
+  connectedVia: "manual" | "redirect";
   createdAt: Date;
   lastUsedAt: Date | null;
 }
@@ -40,6 +42,7 @@ export async function activeConnection(db: Database): Promise<MarketplaceConnect
     .select({
       id: marketplaceCredentials.id,
       tokenHint: marketplaceCredentials.tokenHint,
+      connectedVia: marketplaceCredentials.connectedVia,
       createdAt: marketplaceCredentials.createdAt,
       lastUsedAt: marketplaceCredentials.lastUsedAt,
     })
@@ -50,16 +53,38 @@ export async function activeConnection(db: Database): Promise<MarketplaceConnect
   return row ?? null;
 }
 
+/** Chave nova, ainda sem valer: só passa a valer por activateToken. */
+export function generateToken(): string {
+  return `${TOKEN_PREFIX}${randomBytes(TOKEN_BYTES).toString("base64url")}`;
+}
+
 /**
- * Liga a conexão: gera uma chave nova e revoga a anterior, na mesma transação.
- * Devolve a chave em texto, que só existe nesta resposta.
+ * Liga a conexão com o dono copiando a chave (#27): gera uma chave nova e
+ * revoga a anterior, na mesma transação. Devolve a chave em texto, que só
+ * existe nesta resposta.
  */
 export async function createConnection(
   db: Database,
   userId: string,
   now = new Date(),
 ): Promise<string> {
-  const token = `${TOKEN_PREFIX}${randomBytes(TOKEN_BYTES).toString("base64url")}`;
+  const token = generateToken();
+  await activateToken(db, token, userId, "manual", now);
+  return token;
+}
+
+/**
+ * Faz da chave a única ativa: revoga a anterior e guarda o hash da nova, na
+ * mesma transação. Na conexão por redirecionamento (#206), só depois que o
+ * marketplace confirmou o recebimento.
+ */
+export async function activateToken(
+  db: Database,
+  token: string,
+  userId: string,
+  connectedVia: MarketplaceConnection["connectedVia"],
+  now = new Date(),
+): Promise<void> {
   await db.transaction(async (tx) => {
     await tx
       .update(marketplaceCredentials)
@@ -70,10 +95,10 @@ export async function createConnection(
       tokenHash: hashToken(token),
       tokenHint: token.slice(-HINT_LENGTH),
       createdByUserId: userId,
+      connectedVia,
       createdAt: now,
     });
   });
-  return token;
 }
 
 /** Desliga a conexão: a chave ativa deixa de valer na hora. Devolve false se não havia. */

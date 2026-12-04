@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Feed do marketplace — Open Real Estate",
-    "version": "1.0",
-    "description": "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004).\n\nCada instalação é um site próprio: o endereço do servidor é o do site.\n\nA chave começa com `ore_feed_`, é de somente leitura e é gerada pelo dono no painel (Marketplace).\n\nVersionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais; ignore campos desconhecidos.\n\nValores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
+    "version": "1.1",
+    "description": "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004).\n\nCada instalação é um site próprio: o endereço do servidor é o do site.\n\nA chave começa com `ore_feed_` e é de somente leitura. A instalação a entrega ao marketplace quando o dono aprova a conexão (redirecionamento), ou o dono a gera no painel (Marketplace) e a cola no marketplace.\n\nVersionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais; ignore campos desconhecidos.\n\nValores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -49,6 +49,17 @@
                       "type": "string",
                       "format": "date-time",
                       "description": "Momento da resposta."
+                    },
+                    "installationVersion": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Versão do Open Real Estate instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "advertiser": {
                       "type": "object",
@@ -527,8 +538,9 @@
                   "additionalProperties": false
                 },
                 "example": {
-                  "version": "1.0",
+                  "version": "1.1",
                   "generatedAt": "2026-12-03T14:30:00.000Z",
+                  "installationVersion": "0.3.0",
                   "advertiser": {
                     "name": "Imobiliária Exemplo",
                     "url": "https://imobiliaria-exemplo.test/",
