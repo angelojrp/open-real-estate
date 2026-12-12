@@ -14,11 +14,12 @@ import {
 
 /**
  * Monta o feed v2 do marketplace (ADR-004, ADR-023, #373) a partir de
- * listPublishedOffers com o filtro de divulgação: só ofertas publicadas,
- * disponíveis e marcadas, com a localização já cortada por publicLocation e só
- * os campos públicos. Nada aqui lê o banco por outro caminho, para o feed nunca
- * mostrar mais do que o site. A página e a busca por ids só acrescentam o
- * recorte (cursor e limit, ou ids) à mesma consulta e à mesma montagem.
+ * listPublishedOffers com a seleção da conexão dona da chave (ADR-024, #398):
+ * só ofertas publicadas, disponíveis e marcadas para ela, com a localização já
+ * cortada por publicLocation e só os campos públicos. Nada aqui lê o banco por
+ * outro caminho, para o feed nunca mostrar mais do que o site. A página e a
+ * busca por ids só acrescentam o recorte (cursor e limit, ou ids) à mesma
+ * consulta e à mesma montagem.
  */
 
 /**
@@ -29,13 +30,14 @@ import {
  */
 export async function loadFeedPage(
   db: Database,
+  connectionId: string,
   identity: SiteIdentity,
   baseUrl: string,
   { limit, afterId }: { limit: number; afterId?: string | undefined },
   now = new Date(),
 ): Promise<{ body: Omit<FeedPageData, "nextCursor">; lastId: string | null }> {
   const rows = await listPublishedOffers(db, {
-    marketplace: true,
+    selection: { destinationId: connectionId },
     orderById: true,
     ...(afterId ? { afterOfferId: afterId } : {}),
     limit: limit + 1,
@@ -47,18 +49,19 @@ export async function loadFeedPage(
 
 /**
  * Busca por ids (ADR-023 §4): só as pedidas que passam no filtro do feed, em
- * ordem crescente de id e cada uma uma vez. Id desconhecido, de oferta não
- * divulgada ou de outra instalação simplesmente não volta.
+ * ordem crescente de id e cada uma uma vez. Id desconhecido, de oferta fora
+ * da seleção da conexão ou de outra instalação simplesmente não volta.
  */
 export async function loadFeedLookup(
   db: Database,
+  connectionId: string,
   identity: SiteIdentity,
   baseUrl: string,
   ids: string[],
   now = new Date(),
 ): Promise<FeedLookupData> {
   const offers = await listPublishedOffers(db, {
-    marketplace: true,
+    selection: { destinationId: connectionId },
     orderById: true,
     offerIds: [...new Set(ids)],
   });

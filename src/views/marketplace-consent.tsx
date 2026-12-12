@@ -3,9 +3,10 @@ import type { ExternalRedirectTexts } from "./external-redirect.js";
 import { CsrfField } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Layout } from "./layout.js";
+import { DESTINATIONS_PANEL_PATH } from "./panel.js";
 
-/** Tela "Marketplace" do painel, onde o dono vê e desliga as conexões. */
-const MARKETPLACE_PANEL = "/painel/marketplace";
+/** Tela do painel onde o dono vê e desliga as conexões. */
+const MARKETPLACE_PANEL = `${DESTINATIONS_PANEL_PATH}#marketplaces`;
 
 /** Volta ao marketplace depois da decisão (código ou recusa). */
 export const MARKETPLACE_RETURN: ExternalRedirectTexts = {
@@ -25,8 +26,10 @@ export interface ConsentView {
   policyUri: string;
   /** Região descrita em texto, ou null quando o marketplace não informou. */
   region: string | null;
-  /** Ofertas que o feed entrega hoje (publicadas, disponíveis e marcadas). */
+  /** Ofertas que este marketplace vai receber: publicadas, disponíveis e na seleção dele (#398). */
   offers: number;
+  /** O marketplace já esteve conectado: a escolha de ofertas de antes volta a valer. */
+  recovering: boolean;
   /** Já há conexão com esta origem: autorizar troca a chave dela. */
   replacing: boolean;
   /** Origem nova e 10 conexões ativas: só dá para recusar. */
@@ -94,7 +97,7 @@ export function ConsentPage(view: ConsentView): JSX.Element {
               <span class="grow stack">
                 <b>O que o marketplace lê</b>
                 <span class="small t2" safe>
-                  {`${offersText(view.offers)} Vai só o que o anúncio mostra: nada do proprietário, dos contatos nem das observações.`}
+                  {`${offersText(view.offers)} ${view.recovering ? "A escolha de ofertas que você tinha feito para ele volta a valer. " : ""}Vai só o que o anúncio mostra: nada do proprietário, dos contatos nem das observações.`}
                 </span>
               </span>
             </li>
@@ -134,8 +137,8 @@ export function ConsentPage(view: ConsentView): JSX.Element {
             </li>
           </ul>
           <p class="small t2">
-            Você desliga a conexão quando quiser, em <a href={MARKETPLACE_PANEL}>Marketplace</a>, no
-            painel.
+            Você desliga a conexão quando quiser, em{" "}
+            <a href={MARKETPLACE_PANEL}>Portais e marketplaces</a>, no painel.
           </p>
           <form method="post" action={AUTHORIZE_PATH} class="stack">
             <CsrfField token={view.csrf} />
@@ -207,7 +210,7 @@ export function AuthorizeErrorPage({
           <p class="small t2">Nada foi enviado ao marketplace.</p>
           <div class="row">
             <a class="btn btn-secondary" href={MARKETPLACE_PANEL}>
-              Ir para Marketplace no painel
+              Ir para Portais e marketplaces no painel
             </a>
           </div>
         </div>

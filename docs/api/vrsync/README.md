@@ -4,11 +4,13 @@ Arquivo XML no padrão VRSync que cada instalação oferece aos portais imobili�
 
 ## Ligar
 
-1. O dono do site abre **Google e portais › Publicar em portais** no painel e clica em "Ligar o envio".
-2. O painel mostra o endereço, com o botão "Copiar": `https://<site>/feed/vrsync.xml?chave=<chave>`.
-3. O dono cola o endereço na área de integração de cada portal que aceita o VRSync.
+1. O dono do site abre **Portais e marketplaces** no painel e adiciona um portal, com um nome.
+2. O painel mostra o endereço daquele portal, com o botão "Copiar": `https://<site>/feed/vrsync.xml?chave=<chave>`.
+3. O dono cola o endereço na área de integração do portal, que precisa aceitar o VRSync.
 
-O endereço fica na tela enquanto o feed estiver ligado. "Trocar o endereço" gera outro endereço e corta quem tem o antigo; "Desligar" corta todos.
+Cada portal tem o próprio endereço, e cabem até 10 portais ligados ([ADR-024](../../adr/adr-024-destinos-de-divulgacao.md)). O endereço fica na tela enquanto o portal estiver ligado. "Trocar o endereço" gera outro e corta o antigo; "Desligar" corta o endereço daquele portal. Nenhum dos dois afeta os outros portais. Cada endereço entrega só as ofertas escolhidas para aquele portal, e trocar o endereço não muda a escolha. A escolha fica na tela do portal (**Portais e marketplaces › Escolher as ofertas**), que mostra quantos anúncios estão selecionados, quantos estão indo e as pendências de cada oferta. O que um portal novo leva fica em **Ofertas para destinos novos**, e mudar essa lista não altera os portais já ligados.
+
+Quem já tinha o endereço único de antes continua com ele: na atualização, ele vira o primeiro portal, com o nome "Portais". Se o mesmo endereço está em mais de um portal, crie um para cada e troque quando puder.
 
 ## Ler
 
@@ -20,10 +22,10 @@ Host: imobiliaria-exemplo.test
 | Resposta | Significado |
 | --- | --- |
 | `200` | O arquivo completo (`application/xml; charset=utf-8`), com todas as ofertas enviadas. A que saiu do arquivo foi retirada, ficou indisponível, deixou de ser enviada ou ganhou uma pendência. |
-| `404` | Feed desligado, chave trocada, errada ou ausente. |
+| `404` | Portal desligado, chave trocada, errada ou ausente. |
 | `429` | Mais de 60 leituras por minuto com a mesma chave. |
 
-A resposta sai com `Cache-Control: no-store`. O painel mostra quando o feed foi lido pela última vez.
+A resposta sai com `Cache-Control: no-store`. O painel mostra quando cada portal leu o próprio endereço pela última vez.
 
 ## Conteúdo
 

@@ -19,7 +19,7 @@ import { SharingForm, sharingRows } from "../../views/sharing.js";
 import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
-import { SharingBody, saveSharing } from "./sharing.js";
+import { SharingBody, saveAgentSharing } from "./sharing.js";
 
 export const AGENTS_PANEL_PATH = "/painel/agentes";
 
@@ -71,7 +71,7 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
       >
         <PanelHead
           title="Agentes de IA"
-          back={{ href: "/painel/google", label: "Google e portais" }}
+          back={{ href: "/painel/google", label: "Google e Agentes de IA" }}
         />
         <Notice notice={notice} />
         <Section title="Acesso">
@@ -130,7 +130,7 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
           <SharingForm
             action={`${AGENTS_PANEL_PATH}/ofertas`}
             csrf={shell.csrf}
-            rows={sharingRows(properties, "shareWithAgents")}
+            rows={sharingRows(properties)}
           />
         </Section>
       </PanelPage>
@@ -147,7 +147,7 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
 
   app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
     const { oferta, enviar = [] } = request.body;
-    await saveSharing(db, "shareWithAgents", oferta, enviar);
+    await saveAgentSharing(db, oferta, enviar);
     return reply.redirect(`${AGENTS_PANEL_PATH}?aviso=salva`, 303);
   });
 };

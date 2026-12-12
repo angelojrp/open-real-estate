@@ -39,8 +39,8 @@ describe("painel no sistema visual", async () => {
       "Agenda",
       "Demandas",
       "# Divulgação",
-      "Google e portais",
-      "Marketplace",
+      "Google e Agentes de IA",
+      "Portais e marketplaces",
       "Estatísticas",
       "Configurações",
       "Ver o site",
@@ -87,7 +87,7 @@ describe("painel no sistema visual", async () => {
     const assistant = await loginWithLink(app, mailer, users.assistant.email);
     const limited = more((await browse(app, assistant, { url: "/painel/mais" })).body);
     expect(limited).toContain('href="/painel/estatisticas"');
-    for (const href of ["/painel/configuracoes", "/painel/google", "/painel/marketplace"]) {
+    for (const href of ["/painel/configuracoes", "/painel/google", "/painel/destinos"]) {
       expect(limited).not.toContain(`href="${href}"`);
     }
   });

@@ -59,6 +59,7 @@ import {
   propertyPhotos,
 } from "../db/schema.js";
 import { parseDemand } from "../demands/forms.js";
+import { excludeImported, lockDestinations } from "../destinations/selection.js";
 import { markCatalogReset } from "../marketplace/notice-marks.js";
 import {
   IMAGE_EXTENSIONS,
@@ -760,8 +761,13 @@ class Importer {
       const photos = await this.storePhotos(property, subject);
       try {
         await this.db.transaction(async (tx) => {
+          // Antes de tudo: um destino ligado agora não perde a escolha.
+          await lockDestinations(tx);
           await tx.insert(properties).values(row);
-          if (offerRows.length > 0) await tx.insert(offers).values(offerRows);
+          if (offerRows.length > 0) {
+            await tx.insert(offers).values(offerRows);
+            await excludeImported(tx, offerRows, new Date());
+          }
           // A última confirmação vira o primeiro dia do histórico do relatório
           // ao proprietário (#177), como na migração 0029.
           const checks = offerRows.flatMap((offer) =>

@@ -177,8 +177,14 @@ export const ExportOffer = Type.Object(
     publishedAt: Nullable(DateTime("Última publicação.")),
     available: Type.Boolean({ description: "Disponível para negócio." }),
     availabilityCheckedAt: Nullable(DateTime("Última confirmação da disponibilidade.")),
-    shareOnMarketplace: Type.Boolean({ description: "Divulgada no feed do marketplace." }),
-    shareOnPortals: Type.Boolean({ description: "Enviada ao feed dos portais." }),
+    shareOnMarketplace: Type.Boolean({
+      description:
+        "Ponto de partida: a oferta entra nos marketplaces do site que importa. A seleção de cada conexão não vai no pacote.",
+    }),
+    shareOnPortals: Type.Boolean({
+      description:
+        "Ponto de partida: a oferta entra nos portais do site que importa. A seleção de cada portal não vai no pacote.",
+    }),
     shareWithAgents: Type.Optional(
       Type.Boolean({
         description: "Liberada para agentes de IA. Desde a versão 1.4; ausente = liberada.",

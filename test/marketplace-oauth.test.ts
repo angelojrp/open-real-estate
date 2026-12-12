@@ -10,7 +10,12 @@ import { Value } from "typebox/value";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { decryptSecret } from "../src/auth/email-settings.js";
 import { safeReturnTo } from "../src/auth/return-to.js";
-import { marketplaceAuthorizations, marketplaceConnections } from "../src/db/schema.js";
+import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
+import {
+  destinationOffers,
+  marketplaceAuthorizations,
+  marketplaceConnections,
+} from "../src/db/schema.js";
 import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   createManualConnection,
@@ -18,6 +23,7 @@ import {
   findActiveConnectionByToken,
   hashToken,
   listConnections,
+  revokeConnection,
 } from "../src/marketplace/credentials.js";
 import {
   AUTHORIZATION_SERVER_METADATA_PATH,
@@ -33,6 +39,7 @@ import {
   TokenResponse,
 } from "../src/marketplace/protocol.js";
 import { type ResolveAll, safeFetchJson } from "../src/net/safe-fetch.js";
+import { saveStartingPoint } from "../src/routes/panel/sharing.js";
 import {
   browse,
   CookieJar,
@@ -42,7 +49,7 @@ import {
   type SeededUsers,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
+import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
 
 /**
  * Servidor de autorização OAuth 2.0 da instalação (ADR-019, #323). O
@@ -568,6 +575,79 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       expect(body).toContain(`href="${MARKETPLACE}/privacidade"`);
       expect(body).toContain("Nenhuma oferta marcada para divulgação");
       expect(body).toContain('value="autorizar"');
+    });
+
+    it("conta as ofertas que o marketplace vai receber (#398)", async () => {
+      const ids: string[] = [];
+      for (const title of ["Casa um", "Casa dois", "Casa três"]) {
+        const id = await createListing(
+          db,
+          {
+            type: "house",
+            title,
+            description: "Quintal amplo, a duas quadras do mar.",
+            bedrooms: 3,
+            bathrooms: 2,
+            parkingSpaces: 1,
+            builtArea: 120,
+            landArea: 360,
+            cityCode: 2925303,
+            city: "",
+            neighborhoodId: null,
+            reference: "",
+            latitude: null,
+            longitude: null,
+            locationPrecision: "city",
+          },
+          { purpose: "sale", priceCents: 45_000_000 },
+        );
+        const offerId = (await findProperty(db, id))?.offers[0]?.id ?? "";
+        await publishOffer(db, id, offerId);
+        ids.push(offerId);
+      }
+      const [first = "", second = "", third = ""] = ids;
+      const recovered = "A escolha de ofertas que você tinha feito para ele volta a valer.";
+      try {
+        // Marketplace novo: o ponto de partida.
+        await saveStartingPoint(db, "marketplace", [first], []);
+        const marketplace = await marketplaceClient(MARKETPLACE);
+        const fresh = await connect(marketplace);
+        expect(fresh.consent.body).toContain("2 ofertas marcadas para divulgação estão no site");
+        expect(fresh.consent.body).not.toContain(recovered);
+        expect((await feed(fresh.tokens.access_token)).json().offers).toHaveLength(2);
+
+        // Ligado, com a própria escolha: a seleção dele, e não o ponto de partida.
+        const [connection] = await listConnections(db);
+        if (!connection) throw new Error("sem conexão");
+        await db.insert(destinationOffers).values({
+          destinationId: connection.id,
+          offerId: second,
+          shared: false,
+          changedAt: new Date(),
+        });
+        const again = await connect(marketplace);
+        expect(again.consent.body).toContain("1 oferta marcada para divulgação está no site");
+        expect(again.consent.body).not.toContain(recovered);
+
+        // Desligado: a seleção que a reconexão recupera.
+        await revokeConnection(db, connection.id);
+        const back = await connect(marketplace);
+        expect(back.consent.body).toContain("1 oferta marcada para divulgação está no site");
+        expect(back.consent.body).toContain(recovered);
+        const body = (await feed(back.tokens.access_token)).json() as { offers: { id: string }[] };
+        expect(body.offers.map((offer) => offer.id)).toEqual([third]);
+
+        // Outro marketplace começa pelo ponto de partida.
+        const other = await browse(app, owner, {
+          url: authorizeQuery({
+            client_id: clientIdOf(VITRINE),
+            redirect_uri: redirectOf(VITRINE),
+          }),
+        });
+        expect(other.body).toContain("2 ofertas marcadas para divulgação estão no site");
+      } finally {
+        await resetCatalogData(db);
+      }
     });
 
     it("recusar volta ao marketplace com access_denied, state e iss", async () => {

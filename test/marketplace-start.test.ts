@@ -43,6 +43,7 @@ import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
 type Response = Awaited<ReturnType<typeof browse>>;
 
 const PANEL = "/painel/marketplace";
+const SCREEN = "/painel/destinos";
 const START = `${PANEL}/iniciar`;
 const MARKETPLACE = "https://marketplace.exemplo.test";
 const VITRINE = "https://vitrine.exemplo.test";
@@ -199,7 +200,7 @@ describe("início da conexão pelo painel (#333)", async () => {
   // ── Tela ──────────────────────────────────────────────────────────────────
 
   it("pede o endereço do marketplace e deixa a chave para copiar como alternativa", async () => {
-    const page = await browse(app, jar, { url: PANEL });
+    const page = await browse(app, jar, { url: SCREEN });
 
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain(`action="${START}"`);
@@ -406,7 +407,7 @@ describe("início da conexão pelo painel (#333)", async () => {
     });
     expect(await listConnections(db)).toHaveLength(MAX_MARKETPLACE_CONNECTIONS);
 
-    const page = await browse(app, jar, { url: PANEL });
+    const page = await browse(app, jar, { url: SCREEN });
     expect(page.body).toContain("Limite de 10 conexões atingido");
     expect(page.body).toContain(`action="${START}"`);
     expect(page.body).not.toContain(`action="${PANEL}/conectar"`);
@@ -539,7 +540,7 @@ describe("início da conexão pelo painel (#333)", async () => {
       origin: MARKETPLACE,
       clientId: clientIdOf(MARKETPLACE),
     });
-    const page = await browse(app, jar, { url: PANEL });
+    const page = await browse(app, jar, { url: SCREEN });
     expect(page.body).toContain("Marketplace Exemplo");
     expect(page.body).not.toContain(tokens.access_token);
   });
@@ -562,8 +563,8 @@ describe("início da conexão pelo painel (#333)", async () => {
     await adoptLegacyConnections(db, MARKETPLACE);
 
     expect((await feed(old)).statusCode).toBe(200);
-    const page = await browse(app, jar, { url: PANEL });
-    expect(page.body).toContain("Conectado");
+    const page = await browse(app, jar, { url: SCREEN });
+    expect(page.body).toContain("Ligado · ");
     expect(page.body).toContain("data-reconnect-hint");
     expect(page.body).toContain("acompanhar aqui o status da aprovação");
     expect(page.body).toContain("Reconectar pelo marketplace");
@@ -589,7 +590,7 @@ describe("início da conexão pelo painel (#333)", async () => {
     expect(rows[0]?.clientId).toBe(clientIdOf(MARKETPLACE));
     expect((await feed(old)).statusCode).toBe(401);
     expect((await feed(tokens.access_token)).statusCode).toBe(200);
-    const page = await browse(app, jar, { url: PANEL });
+    const page = await browse(app, jar, { url: SCREEN });
     expect(page.body).not.toContain("data-reconnect-hint");
     expect(page.body).toContain("Verificar agora");
   });
@@ -604,7 +605,7 @@ describe("início da conexão pelo painel (#333)", async () => {
     `);
     await adoptLegacyConnections(db, null);
 
-    const page = await browse(app, jar, { url: PANEL });
+    const page = await browse(app, jar, { url: SCREEN });
 
     expect(page.body).toContain("data-reconnect-hint");
     expect(page.body).toContain("Conecte pelo endereço do marketplace");
@@ -615,7 +616,7 @@ describe("início da conexão pelo painel (#333)", async () => {
   // ── Fluxo da #206 retirado ────────────────────────────────────────────────
 
   it("as rotas do fluxo invertido não existem mais", async () => {
-    const csrf = await csrfToken(app, jar, PANEL);
+    const csrf = await csrfToken(app, jar, SCREEN);
     const post = await browse(app, jar, {
       method: "POST",
       url: `${PANEL}/autorizar`,
@@ -662,12 +663,12 @@ describe("MARKETPLACE_URL não é marketplace (#333)", async () => {
     const users = await seedUsers(db);
     const jar = await loginWithLink(app, mailer, users.owner.email);
 
-    const page = await browse(app, jar, { url: PANEL });
+    const page = await browse(app, jar, { url: SCREEN });
 
     expect(page.body).toContain(`action="${START}"`);
     expect(page.body).not.toContain("/autorizar");
     expect(page.body).not.toContain("login-antigo.exemplo.test");
-    const csrf = await csrfToken(app, jar, PANEL);
+    const csrf = await csrfToken(app, jar, SCREEN);
     const post = await browse(app, jar, {
       method: "POST",
       url: `${PANEL}/autorizar`,

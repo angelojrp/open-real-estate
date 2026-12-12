@@ -38,6 +38,7 @@ import {
   type Confirmation,
   ConfirmContent,
   ConfirmLink,
+  DESTINATIONS_PANEL_PATH,
   PanelHead,
   PanelPage,
   panelShell,
@@ -45,7 +46,7 @@ import {
   TeamTabs,
 } from "../../views/panel.js";
 import { panelOf, ROLE_LABELS, requireOwner } from "./context.js";
-import { ConnectionList, MARKETPLACE_PANEL_PATH } from "./marketplace.js";
+import { ConnectionList } from "./marketplace.js";
 
 const removeAccess = (name: string): Confirmation => ({
   title: `Remover o acesso de ${name}?`,
@@ -372,7 +373,7 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
         <Section title="Marketplace" id="marketplace">
           <ConnectionList connections={marketplace} csrf={csrf} disconnectLabel="Revogar acesso" />
           <div class="row">
-            <a class="btn btn-secondary btn-sm" href={MARKETPLACE_PANEL_PATH}>
+            <a class="btn btn-secondary btn-sm" href={`${DESTINATIONS_PANEL_PATH}#marketplaces`}>
               {marketplace.length > 0
                 ? "Conexões e ofertas divulgadas"
                 : "Conectar a um marketplace"}

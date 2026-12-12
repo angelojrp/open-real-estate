@@ -274,9 +274,6 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
         scripts={[assetUrl(COPY_SCRIPT)]}
       >
         <PanelHead title="Aparecer no Google">
-          <a class="btn btn-secondary btn-sm" href="/painel/portais">
-            Publicar em portais
-          </a>
           <a class="btn btn-secondary btn-sm" href="/painel/agentes">
             Agentes de IA
           </a>

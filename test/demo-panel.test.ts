@@ -211,7 +211,7 @@ describe("painel da demonstração", () => {
       ["/painel/seguranca/usuarios", { nome: "Pessoa", email: "p@exemplo.test" }],
       ["/painel/seguranca/sessoes/encerrar-todas", {}],
       ["/painel/google", { codigo: "abc" }],
-      ["/painel/portais/chave", {}],
+      ["/painel/portais/adicionar", { nome: "Portal Exemplo" }],
       ["/painel/agenda/assinatura", {}],
     ] as const) {
       const response = await post(jar, url, form);

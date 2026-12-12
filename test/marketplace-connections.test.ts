@@ -211,7 +211,7 @@ describe("conexões a marketplaces (#331)", async () => {
       const id = await insertLegacy(token, "manual");
       await adoptLegacyConnections(db, MARKETPLACE);
       const owner = await loginWithLink(app, mailer, users.owner.email);
-      const page = await browse(app, owner, { url: "/painel/marketplace" });
+      const page = await browse(app, owner, { url: "/painel/destinos" });
       expect(page.body).toContain("Chave copiada antes da atualização");
       expect(page.body).toContain(`chave terminada em ${token.slice(-4)}`);
       expect(page.body).toContain(`/painel/marketplace/conexoes/${id}/desligar`);

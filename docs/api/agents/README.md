@@ -4,7 +4,7 @@ Contrato que cada site oferece a agentes de IA pelo MCP (Model Context Protocol)
 
 ## Conectar
 
-1. O dono do site abre **Google e portais › Agentes de IA** no painel e liga o acesso.
+1. O dono do site abre **Google e Agentes de IA › Agentes de IA** no painel e liga o acesso.
 2. No cliente MCP, informe o endereço `https://<site>/mcp`, do tipo HTTP ("Streamable HTTP"), sem autenticação.
 
 O servidor fala as versões `2026-07-28`, `2025-11-25` e `2025-06-18` do MCP. Não há sessão nem SSE.

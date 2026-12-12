@@ -747,7 +747,7 @@ describe("papel de corretor", async () => {
       const page = await browse(app, jar, { url: "/painel/seguranca" });
       expect(page.body).toContain("<span data-role>corretor</span>");
       expect(page.body).toContain('href="/painel/perfil"');
-      for (const href of ["/painel/configuracoes", "/painel/google", "/painel/marketplace"]) {
+      for (const href of ["/painel/configuracoes", "/painel/google", "/painel/destinos"]) {
         expect(page.body).not.toContain(`href="${href}"`);
       }
       const owner = await loginWithLink(app, mailer, users_.owner.email);

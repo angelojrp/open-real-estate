@@ -316,6 +316,20 @@
       "when": 1797011567639,
       "tag": "0044_aviso_explicito_ao_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "5",
+      "when": 1797080106953,
+      "tag": "0045_varios_portais",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "5",
+      "when": 1797081603609,
+      "tag": "0046_selecao_por_destino",
+      "breakpoints": true
     }
   ]
 }

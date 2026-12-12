@@ -10,6 +10,7 @@ import ts from "typescript";
  */
 export const FEED_TABLES = [
   "offers",
+  "destinationOffers",
   "properties",
   "propertyPhotos",
   "propertyAttributes",

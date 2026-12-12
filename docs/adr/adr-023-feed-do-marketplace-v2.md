@@ -4,7 +4,7 @@
 - **Data:** 2026-12-11
 - **Deciders:** angelojrp (dono do produto), no conceito, nos três mecanismos, no envio agrupado em segundo plano, nos limites e na retirada do v1 (épico #371 e issue #372). Os detalhes técnicos (§4, a validação do §2, a retirada por marcação do §3, as novas tentativas do §6 e o versionamento do §10) são do agente autônomo na #372 e ficam para confirmar na revisão do PR.
 - **Escopo:** backend
-- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (este ADR substitui o contrato do feed dele), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (este ADR o complementa com o aviso de mudança), [guia do feed](../api/README.md), [especificação do protocolo](../api/marketplace/README.md#aviso-de-mudança), épico #371, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (este ADR substitui o contrato do feed dele), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (este ADR o complementa com o aviso de mudança), [ADR-024](adr-024-destinos-de-divulgacao.md) (seleção de ofertas por conexão no feed e no aviso, implementada na #398), [guia do feed](../api/README.md), [especificação do protocolo](../api/marketplace/README.md#aviso-de-mudança), épico #371, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -91,7 +91,7 @@ O assistente de cadastro grava a cada passo, então o aviso não sai na hora em 
 - A escrita no painel só **marca uma pendência** na conexão. O envio nunca atrasa a resposta do painel.
 - Um **despachante**, no mesmo padrão do alerta de imóvel novo (disparo depois da resposta e por temporizador, sem cron; [handbook de infra](../../architecture/handbook/handbook-infra.md#tarefas-periódicas-sem-cron)), envia depois de **60 segundos sem mudanças**, com **teto de 5 minutos** desde a primeira mudança pendente.
 - Antes de enviar, o despachante **reserva a conexão no banco**, para dois processos não mandarem o mesmo aviso.
-- O conteúdo sai de uma **marca d'água por conexão**: o aviso leva tudo o que mudou desde o último aviso entregue, e a marca só avança quando o envio dá certo. Uma falha não perde mudança: a tentativa seguinte leva as mudanças acumuladas. Mais de 100 ofertas viram vários avisos `offers.changed` ou um `catalog.reset`.
+- O conteúdo sai de uma **marca d'água por conexão**: o aviso leva tudo o que mudou desde o último aviso entregue *(com o [ADR-024](adr-024-destinos-de-divulgacao.md#6-feed-v2-e-aviso-de-mudança-por-conexão), só o que diz respeito à seleção daquela conexão)*, e a marca só avança quando o envio dá certo. Uma falha não perde mudança: a tentativa seguinte leva as mudanças acumuladas. Mais de 100 ofertas viram vários avisos `offers.changed` ou um `catalog.reset`.
 - **Novas tentativas** esperam 1, 5, 15 e 60 minutos e depois 6 horas, repetindo as 6 horas enquanto houver mudança pendente. Um reenvio com o mesmo conteúdo repete o `eventId`; um aviso com mudanças novas ganha outro. Como não há tarefa garantida em segundo plano, esses prazos valem com a instalação no ar.
 - O envio passa pelas mesmas proteções de rede da busca de documentos de terceiros (#337), pelo envio por `POST` que os avisos no celular já usam (#234): só `https`, sem redirecionamento, IP público conferido na conexão, depois do DNS, e prazo de 5 segundos. O corpo da resposta é descartado sem ser lido.
 - O painel mostra, por conexão, o último aviso entregue e a última falha (#376).

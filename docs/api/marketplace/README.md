@@ -374,7 +374,7 @@ Authorization: Bearer mkt_conexao_3f9a7c1e5b2d4f6a8c0e9b7d5f3a1c2e
 Accept: application/json
 ```
 
-O `connection_token` identifica a conexão. A instalação não manda cookie, não segue redirecionamento, espera no máximo 5 segundos e lê até 16 KiB. Como não há tarefa em segundo plano, ela consulta quando o dono abre a tela do marketplace no painel (no máximo a cada 5 minutos por conexão), quando ele volta do marketplace e quando ele pede "Verificar agora". Não há frequência garantida.
+O `connection_token` identifica a conexão. A instalação não manda cookie, não segue redirecionamento, espera no máximo 5 segundos e lê até 16 KiB. Como não há tarefa em segundo plano, ela consulta quando o dono abre a tela Portais e marketplaces no painel (no máximo a cada 5 minutos por conexão), quando ele volta do marketplace e quando ele pede "Verificar agora". Não há frequência garantida.
 
 Para a volta do marketplace, o marketplace pode levar o dono ao painel da instalação em `<site>/painel/marketplace?voltou=1` (por exemplo, no "Voltar ao site" depois de concluir o cadastro). A instalação consulta o status na hora, no máximo uma vez a cada 30 segundos por conexão. O dono precisa estar logado no painel; sem sessão, ele entra e volta.
 
@@ -416,7 +416,7 @@ Qualquer outra resposta (`401`, `404`, erro, prazo vencido, redirecionamento, co
 
 Depois de `rejected` ou `ended`, uma nova conexão com o mesmo marketplace precisa de uma nova autorização.
 
-**O que o dono vê.** Cada conexão por OAuth mostra o status da última consulta e há quanto tempo foi lida ("Aprovado · lido há 3 h"), a `message` como texto e, em `pending` e `suspended`, o `action_url` como link ("Concluir no marketplace"). Uma conexão recusada ou encerrada sai da lista de ativas, mas continua visível, com a `message`, na seção das recusadas ou encerradas até o dono retirá-la da lista. Se a última consulta falhar, a tela diz "Não foi possível verificar" e mostra a data da última leitura bem-sucedida; a chave não muda. Depois de uma falha, a próxima consulta automática espera o intervalo normal de 5 minutos. Uma nova autorização do mesmo marketplace (a [troca da chave](#7-reconectar-e-trocar-a-chave)) apaga o status guardado até a consulta seguinte, que usa o `connection_token` novo.
+**O que o dono vê.** Cada conexão por OAuth mostra o status da última consulta e há quanto tempo ela foi feita ("Aprovado · verificado há 3 h"), a `message` como texto e, em `pending` e `suspended`, o `action_url` como link ("Concluir no marketplace"). Uma conexão recusada ou encerrada sai da lista de ativas, mas continua visível, com a `message`, na seção das recusadas ou encerradas até o dono retirá-la da lista. Se a última consulta falhar, a tela diz "Não foi possível verificar" e mostra a data da última leitura bem-sucedida; a chave não muda. Depois de uma falha, a próxima consulta automática espera o intervalo normal de 5 minutos. Uma nova autorização do mesmo marketplace (a [troca da chave](#7-reconectar-e-trocar-a-chave)) apaga o status guardado até a consulta seguinte, que usa o `connection_token` novo.
 
 ## Revogação
 

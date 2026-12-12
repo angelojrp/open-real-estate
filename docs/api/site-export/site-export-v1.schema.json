@@ -1011,11 +1011,11 @@
                     },
                     "shareOnMarketplace": {
                       "type": "boolean",
-                      "description": "Divulgada no feed do marketplace."
+                      "description": "Ponto de partida: a oferta entra nos marketplaces do site que importa. A seleção de cada conexão não vai no pacote."
                     },
                     "shareOnPortals": {
                       "type": "boolean",
-                      "description": "Enviada ao feed dos portais."
+                      "description": "Ponto de partida: a oferta entra nos portais do site que importa. A seleção de cada portal não vai no pacote."
                     },
                     "shareWithAgents": {
                       "type": "boolean",

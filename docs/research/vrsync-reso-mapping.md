@@ -2,7 +2,7 @@
 
 - **Situação:** estudo da issue [#26](https://github.com/angelojrp/imobiliaria-aberta/issues/26), feito em 2026-12-03. É a base do feed do marketplace (#27, [ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), do feed para portais (#174) e da exportação (#25).
 - **Natureza:** este documento registra **equivalências, lacunas e perdas** e faz **propostas**. Ele não muda nenhuma decisão. Cada proposta é decidida na issue que a implementa, com ADR quando for o caso.
-- **Relacionado:** [padrões a estudar](existing-standards.md), [ADR-006](../adr/adr-006-modelo-do-catalogo.md), [ADR-007](../adr/adr-007-campos-adicionais-por-tipo.md), [exemplos](#exemplos).
+- **Relacionado:** [formatos e regras de outros portais](portal-formats-and-rules.md), [padrões a estudar](existing-standards.md), [ADR-006](../adr/adr-006-modelo-do-catalogo.md), [ADR-007](../adr/adr-007-campos-adicionais-por-tipo.md), [exemplos](#exemplos).
 
 ## Resumo
 
@@ -83,7 +83,7 @@ No projeto, **imóvel** e **oferta** são registros separados, com no máximo um
 | --- | --- | --- | --- |
 | `properties.id` | `ListingID` (1 a 50 caracteres) | — | Equivalente. O UUID tem 36 caracteres. |
 | `offers.id` | — | `ListingKey` | Equivalente. |
-| `offers.status = published` e `available = true` | Presença no arquivo | `StandardStatus = Active` | Convertido. Só essas ofertas entram ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#3-conteúdo-do-feed)). O projeto não envia `Withdrawn` nem `Hold`: a ausência retira a oferta. A documentação do VRSync não diz o que o portal faz com um `Listing` que some do arquivo (questão em aberto). |
+| `offers.status = published` e `available = true` | Presença no arquivo | `StandardStatus = Active` | Convertido. Só essas ofertas entram ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#3-conteúdo-do-feed)). O projeto não envia `Withdrawn` nem `Hold`: a ausência retira a oferta. O Grupo OLX declara que as exclusões são refletidas no portal no processamento seguinte ([formatos e regras de outros portais](portal-formats-and-rules.md), #324). |
 | `offers.published_at` | — | `OnMarketDate` (data) | Convertido (data e hora viram data). Perda no VRSync. |
 | `offers.availability_checked_at` | — | — | **Perda nos dois.** É o diferencial do projeto ("confirmado há 2 dias"). O feed próprio deve levar. |
 | Maior `updated_at` entre oferta, imóvel e fotos | — | `ModificationTimestamp` | Convertido. Perda no VRSync; o `Header/PublishDate` é a data do arquivo, não da oferta. |
@@ -286,7 +286,7 @@ O tipo continua a decidir o `UsageType` e o `PropertyType` do RESO; o subtipo de
 | Questão | Onde decidir |
 | --- | --- |
 | O CEP vai ao portal quando a precisão não autoriza mostrar a rua? Como avisar o corretor? | Decidido na #174: vai com o bairro, e o painel avisa. |
-| O que o portal faz com um `Listing` que some do arquivo: desativa na hora, depois de um prazo ou nunca? A documentação lida não diz. | Em aberto: pede um teste no ambiente do portal, no piloto (#23). |
+| O que o portal faz com um `Listing` que some do arquivo: desativa na hora, depois de um prazo ou nunca? A documentação lida não diz. | Respondido em parte na #324: o Grupo OLX declara que as [exclusões são refletidas](portal-formats-and-rules.md#frequência-de-leitura-e-relatório-de-integração). O prazo e o efeito no histórico pedem teste no piloto (#23). |
 | Subtipo opcional: quais valores o piloto realmente usa? | Vocabulário inicial na #174; revisão no piloto (#23). |
 | Suítes, andar e itens de lazer aparecem nos anúncios do piloto a ponto de merecer campos comuns, e não campos adicionais? | #23 |
 | Variante JPG das fotos PNG e WebP: gerar no envio ou na leitura do feed? | Decidido na #174: na leitura, pela variante JPEG de 1600 px que o site já gera. |

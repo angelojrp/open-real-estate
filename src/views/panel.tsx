@@ -117,6 +117,9 @@ interface NavItem {
   ownerOnly?: boolean;
 }
 
+/** Tela Portais e marketplaces (#321). */
+export const DESTINATIONS_PANEL_PATH = "/painel/destinos";
+
 /**
  * Menu do painel (#249): a rotina em grupos e, no rodapé, o que se usa pouco.
  * Os ajustes do dono ficam na página Configurações (src/routes/panel/settings.tsx).
@@ -145,18 +148,19 @@ const NAV = [
     id: "divulgacao",
     title: "Divulgação",
     items: [
-      // Aparecer no Google (#152) e Publicar em portais (#174).
+      // Aparecer no Google (#152) e Agentes de IA (#30).
       {
         id: "google",
         href: "/painel/google",
-        label: "Google e portais",
+        label: "Google e Agentes de IA",
         icon: "search",
         ownerOnly: true,
       },
+      // Todos os destinos de divulgação (ADR-024, #321).
       {
-        id: "marketplace",
-        href: "/painel/marketplace",
-        label: "Marketplace",
+        id: "destinos",
+        href: DESTINATIONS_PANEL_PATH,
+        label: "Portais e marketplaces",
         icon: "share",
         ownerOnly: true,
       },

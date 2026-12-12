@@ -42,7 +42,7 @@ Um campo novo e opcional sobe o MINOR. Uma instalação importa qualquer MINOR d
 
 ### 4. O que vai e o que fica
 
-Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria. Desde a versão 1.2, os imóveis levam também os links de vídeo e tour 360° (#173), conferidos na importação como no formulário. Desde a versão 1.1 do formato, vão também as demandas de compra ou aluguel, com o contato do cliente ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade), #28).
+Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria. Desde a versão 1.2, os imóveis levam também os links de vídeo e tour 360° (#173), conferidos na importação como no formulário. As escolhas de divulgação para marketplaces e portais passam a ser o ponto de partida dos destinos novos no [ADR-024](adr-024-destinos-de-divulgacao.md#8-exportação-e-importação) (implementado na #399), sem mudar o formato; a seleção de cada destino não vai no pacote. Desde a versão 1.1 do formato, vão também as demandas de compra ou aluguel, com o contato do cliente ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade), #28).
 
 Fica de fora o que pertence à instalação ou a quem acessa o painel:
 

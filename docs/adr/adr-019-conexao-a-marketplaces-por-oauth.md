@@ -1,10 +1,10 @@
 # ADR-019 — Conexão a marketplaces por OAuth 2.0
 
-- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333 · aviso de mudança e feed v2 acrescentados pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (#371)
+- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333 · aviso de mudança e feed v2 acrescentados pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (#371) · seleção única de ofertas (§6) substituída pelo [ADR-024](adr-024-destinos-de-divulgacao.md) (implementado na #398)
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto), no conceito, nos papéis, no consentimento separado da aprovação, nos limites e na migração (épico #328 e issue #329); detalhes técnicos (§5, §11 e §12) pelo agente autônomo na #329, a confirmar na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (substitui a conexão da #206 e a regra de chave única), [ADR-023](adr-023-feed-do-marketplace-v2.md) (aviso de mudança e feed v2), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-015](adr-015-identidade-do-projeto.md), [ADR-018](adr-018-consultas-de-agentes-de-ia.md), [especificação do protocolo](../api/marketplace/README.md), épico #328, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (substitui a conexão da #206 e a regra de chave única), [ADR-023](adr-023-feed-do-marketplace-v2.md) (aviso de mudança e feed v2), [ADR-024](adr-024-destinos-de-divulgacao.md) (seleção de ofertas por conexão), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-015](adr-015-identidade-do-projeto.md), [ADR-018](adr-018-consultas-de-agentes-de-ia.md), [especificação do protocolo](../api/marketplace/README.md), épico #328, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -101,7 +101,7 @@ A instalação implementa o servidor de autorização com código próprio, rest
 - A instalação guarda uma conexão por **origem** do `client_id` (esquema, host e porta). Autorizar de novo o mesmo marketplace **troca a chave** da conexão existente; a anterior deixa de valer na mesma transação em que a nova é emitida.
 - Cada conexão tem a própria chave, o próprio status e a própria revogação. Revogar uma não afeta as outras.
 - Os endereços do documento do cliente que a instalação usa ou mostra (`redirect_uris`, `client_uri`, `logo_uri`, endpoint de status, `action_url`, `connect_uri`) precisam estar na origem do `client_id`. Só a política de privacidade pode estar em outra origem `https`. Assim a origem mostrada no consentimento é a que recebe o código e a que fala com o dono.
-- A seleção de ofertas continua uma só para todos os marketplaces até o épico #325.
+- A seleção de ofertas continua uma só para todos os marketplaces até o épico #325. *(Substituído pelo [ADR-024](adr-024-destinos-de-divulgacao.md): cada conexão tem a própria seleção, e reconectar a mesma origem a recupera. Implementado na #398.)*
 
 ### 7. Consentimento na instalação, aprovação no marketplace
 
@@ -199,7 +199,7 @@ As chaves emitidas a partir da #331 usam o prefixo `imobiliaria_aberta_feed_`, s
 | #332 | Consulta e exibição do status da aprovação. |
 | #333 | Início pelo painel (`/.well-known/imobiliaria-aberta`) e retirada do fluxo da #206. |
 
-O blueprint de backend registra as regras como `planned` em `marketplace_connections`; cada issue atualiza o status ao implementar. A #319 decide como as conexões entram na visão de destinos de divulgação.
+O blueprint de backend registra as regras como `planned` em `marketplace_connections`; cada issue atualiza o status ao implementar. A #319 decidiu como as conexões entram na visão de destinos de divulgação, no [ADR-024](adr-024-destinos-de-divulgacao.md).
 
 ---
 

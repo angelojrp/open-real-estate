@@ -45,6 +45,7 @@ const VITRINE = "https://vitrine.exemplo.test";
 const DOUBLE_HOSTS = new Set([new URL(MARKETPLACE).host, new URL(VITRINE).host]);
 const STATUS_PATH = "/api/conexoes/status";
 const PANEL = "/painel/marketplace";
+const SCREEN = "/painel/destinos";
 
 interface Served {
   status?: number;
@@ -163,7 +164,14 @@ describe("status da aprovação do marketplace (#332)", async () => {
     if (!found) throw new Error("conexão sumiu");
     return found;
   };
-  const open = (url = PANEL) => browse(app, owner, { url });
+  /** Abre uma tela, seguindo o redirecionamento do caminho antigo. */
+  const open = async (url = SCREEN) => {
+    const response = await browse(app, owner, { url });
+    const { location } = response.headers;
+    return response.statusCode === 303 && location?.startsWith(SCREEN)
+      ? browse(app, owner, { url: location })
+      : response;
+  };
   /** POST com o token CSRF de uma tela que não consulta o status (abrir o Marketplace consultaria). */
   async function post(url: string, as: CookieJar = owner) {
     const page = await browse(app, as, { url: "/painel/seguranca" });
@@ -231,7 +239,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
 
       const page = await open();
 
-      expect(page.body).toContain("Aprovado · lido agora há pouco");
+      expect(page.body).toContain("Aprovado · verificado agora há pouco");
       expect(page.body).toContain("Ofertas aprovadas.");
       expect(page.body).not.toContain("Concluir no marketplace");
       expect(page.body).not.toContain("data-status-link");
@@ -529,13 +537,13 @@ describe("status da aprovação do marketplace (#332)", async () => {
       expect(calls(VITRINE)[0]?.authorization).toBe(`Bearer ${b.token}`);
     });
 
-    it("conexão manual ou migrada não é consultada e continua como Conectado", async () => {
+    it("conexão manual ou migrada não é consultada e continua como Ligado", async () => {
       const manual = await createManualConnection(db, users.owner.id, "Portal Exemplo");
       if (manual === "limit") throw new Error("limite");
 
       const page = await open();
 
-      expect(page.body).toContain("Conectado");
+      expect(page.body).toContain("Ligado · ");
       expect(page.body).not.toContain("Verificar agora");
       expect(received).toHaveLength(0);
     });
@@ -567,7 +575,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
       const verified = await post(`${PANEL}/conexoes/${id}/verificar`);
 
       expect(verified.statusCode).toBe(303);
-      expect(verified.headers.location).toBe(`${PANEL}?aviso=verificada`);
+      expect(verified.headers.location).toBe(`/painel/destinos?aviso=verificada`);
       expect(calls()).toHaveLength(2);
       expect(await row(id)).toMatchObject({ status: "approved", statusMessage: "Aprovada." });
       const page = await open(verified.headers.location as string);
@@ -581,7 +589,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
 
       const verified = await post(`${PANEL}/conexoes/${id}/verificar`);
 
-      expect(verified.headers.location).toBe(`${PANEL}?aviso=verificacao-falhou`);
+      expect(verified.headers.location).toBe(`/painel/destinos?aviso=verificacao-falhou`);
       const page = await open(verified.headers.location as string);
       expect(page.body).toContain("Não foi possível verificar o status no marketplace agora");
       expect((await feed(key)).statusCode).toBe(200);
@@ -593,7 +601,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
 
       const verified = await post(`${PANEL}/conexoes/${id}/verificar`);
 
-      expect(verified.headers.location).toBe(`${PANEL}?aviso=verificada-revogada`);
+      expect(verified.headers.location).toBe(`/painel/destinos?aviso=verificada-revogada`);
       expect((await feed(key)).statusCode).toBe(401);
     });
 
@@ -604,11 +612,11 @@ describe("status da aprovação do marketplace (#332)", async () => {
       publish(MARKETPLACE, { body: statusBody() });
 
       const ofManual = await post(`${PANEL}/conexoes/${manual.id}/verificar`);
-      expect(ofManual.headers.location).toBe(`${PANEL}?aviso=sem-status`);
+      expect(ofManual.headers.location).toBe(`/painel/destinos?aviso=sem-status`);
       const unknown = await post(
         `${PANEL}/conexoes/00000000-0000-4000-8000-000000000000/verificar`,
       );
-      expect(unknown.headers.location).toBe(`${PANEL}?aviso=nao-conectada`);
+      expect(unknown.headers.location).toBe(`/painel/destinos?aviso=nao-conectada`);
       expect(received).toHaveLength(0);
 
       const noCsrf = await browse(app, owner, {
@@ -711,9 +719,11 @@ describe("status da aprovação do marketplace (#332)", async () => {
 
       const dismissed = await post(`${PANEL}/conexoes/${id}/dispensar`);
 
-      expect(dismissed.headers.location).toBe(`${PANEL}?aviso=dispensada`);
+      expect(dismissed.headers.location).toBe(`/painel/destinos?aviso=dispensada`);
       expect(await listEndedConnections(db)).toEqual([]);
       expect((await open()).body).not.toContain("Encerrado por mim.");
+      // A linha fica: ela guarda a seleção de ofertas para a reconexão (#398).
+      expect(await row(id)).toMatchObject({ status: null, origin: MARKETPLACE });
     });
 
     it("uma nova conexão da mesma origem tira a antiga da lista, e a ativa nunca é apagada", async () => {

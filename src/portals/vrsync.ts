@@ -348,24 +348,35 @@ function listingXml(group: PortalOffer[], identity: SiteIdentity, baseUrl: strin
 }
 
 /**
- * Monta o XML a partir das ofertas marcadas: só as sem pendência entram, e
- * nenhuma entra enquanto faltar o e-mail do site.
+ * Os anúncios do XML, um por imóvel: venda e aluguel do mesmo imóvel formam um
+ * só. Só entram as ofertas sem pendência, e nenhuma enquanto faltar o e-mail do
+ * site.
  */
-export function buildVrsyncFeed(
-  offers: PortalOffer[],
-  identity: SiteIdentity,
-  baseUrl: string,
-  now: Date,
-): string {
+function vrsyncListings(offers: PortalOffer[], identity: SiteIdentity, baseUrl: string): string[] {
   const ready =
     siteIssues(identity).length === 0 ? offers.filter((o) => !offerIssues(o).length) : [];
   const byProperty = new Map<string, PortalOffer[]>();
   for (const offer of ready) {
     byProperty.set(offer.propertyId, [...(byProperty.get(offer.propertyId) ?? []), offer]);
   }
-  const listings = [...byProperty.values()].flatMap(
-    (group) => listingXml(group, identity, baseUrl) ?? [],
-  );
+  return [...byProperty.values()].flatMap((group) => listingXml(group, identity, baseUrl) ?? []);
+}
+
+/** Quantos anúncios o XML levaria com estas ofertas; o mesmo cálculo do feed. */
+export const countVrsyncListings = (
+  offers: PortalOffer[],
+  identity: SiteIdentity,
+  baseUrl: string,
+): number => vrsyncListings(offers, identity, baseUrl).length;
+
+/** Monta o XML a partir das ofertas marcadas, pelas regras de vrsyncListings. */
+export function buildVrsyncFeed(
+  offers: PortalOffer[],
+  identity: SiteIdentity,
+  baseUrl: string,
+  now: Date,
+): string {
+  const listings = vrsyncListings(offers, identity, baseUrl);
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<ListingDataFeed xmlns="${VRSYNC_NAMESPACE}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="${SCHEMA_LOCATION}">`,
@@ -386,12 +397,13 @@ export function buildVrsyncFeed(
   ].join("\n");
 }
 
-/** Feed lido pela rota: as ofertas marcadas, publicadas e disponíveis. */
+/** Feed lido pela rota: as ofertas publicadas e disponíveis da seleção do portal (#398). */
 export async function loadVrsyncFeed(
   db: Database,
+  portalId: string,
   identity: SiteIdentity,
   baseUrl: string,
   now = new Date(),
 ): Promise<string> {
-  return buildVrsyncFeed(await listPortalOffers(db, { shared: true }), identity, baseUrl, now);
+  return buildVrsyncFeed(await listPortalOffers(db, { portalId }), identity, baseUrl, now);
 }

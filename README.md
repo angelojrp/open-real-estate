@@ -16,7 +16,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [Painel no celular](docs/guides/painel-no-celular.md) | Instalar o painel como aplicativo, entrar nele, receber os avisos de contato novo e o que muda em relação ao navegador |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
-| [Pesquisa](docs/research/competitors.md), [padrões](docs/research/existing-standards.md) e [mapeamento VRSync e RESO](docs/research/vrsync-reso-mapping.md) | Referências de produto, formatos de dados a estudar e como os dados do projeto se traduzem neles |
+| [Pesquisa](docs/research/competitors.md), [padrões](docs/research/existing-standards.md), [mapeamento VRSync e RESO](docs/research/vrsync-reso-mapping.md) e [formatos e regras de outros portais](docs/research/portal-formats-and-rules.md) | Referências de produto, formatos de dados a estudar e como os dados do projeto se traduzem neles |
 
 ## Requisitos de hospedagem
 

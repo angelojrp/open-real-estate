@@ -669,7 +669,9 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     const { shareOnMarketplace, shareOnPortals } = (await findProperty(db, id))?.offers[0] ?? {};
     expect([shareOnMarketplace, shareOnPortals]).toEqual([true, true]);
     const portals = createPortalKeys(secret, config.BASE_URL);
-    const feed = new URL((await portals.rotate(db, team.owner.id)).url);
+    const portal = await portals.add(db, team.owner.id, "Portal Exemplo");
+    if (portal === "limit") throw new Error("limite");
+    const feed = new URL(portal.url);
     const marker = "Sentinela210";
     const marked = {
       ...lead,
@@ -719,7 +721,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     for await (const entry of exportEntries(db, createStorage(config))) {
       expect(entry.data.toString(), entry.name).not.toMatch(/sentinela210|987654321/i);
     }
-    await portals.disable(db);
+    await portals.disable(db, portal.id);
     await revokeConnection(db, connection.id);
   });
 

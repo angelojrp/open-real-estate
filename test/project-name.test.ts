@@ -46,9 +46,9 @@ function portalDb() {
   const chain = {
     from: () => chain,
     where: () => chain,
-    orderBy: () => chain,
-    limit: async () => [{ id: ID, createdAt: new Date(), lastReadAt: null }],
-    set: () => chain,
+    orderBy: async () => [
+      { id: ID, name: "Portais", keyId: ID, createdAt: new Date(), lastReadAt: null },
+    ],
   };
   return {
     transaction: async () => undefined,
@@ -97,9 +97,9 @@ describe("dados de sites instalados antes da troca do nome", () => {
 
   it("continua aceitando o endereço do feed que os portais já têm", async () => {
     const keys = createPortalKeys(SECRET, "https://site.exemplo.test");
-    expect(await keys.verify(portalDb(), hmac(OLD_SALT, "portal-feed-key", ID))).toBe(true);
-    expect(await keys.verify(portalDb(), hmac(NEW_SALT, "portal-feed-key", ID))).toBe(true);
-    expect(await keys.verify(portalDb(), hmac("outro", "portal-feed-key", ID))).toBe(false);
+    expect(await keys.verify(portalDb(), hmac(OLD_SALT, "portal-feed-key", ID))).toBe(ID);
+    expect(await keys.verify(portalDb(), hmac(NEW_SALT, "portal-feed-key", ID))).toBe(ID);
+    expect(await keys.verify(portalDb(), hmac("outro", "portal-feed-key", ID))).toBeNull();
   });
 
   it("importa as exportações com o formato antigo", () => {
@@ -159,10 +159,9 @@ describe("identificadores novos (#327)", () => {
   });
 
   it("mostra o endereço do feed dos portais com a chave do salt novo", async () => {
-    const db = { transaction: async () => undefined } as unknown as Database;
-    const feed = await createPortalKeys(SECRET, "https://site.exemplo.test").rotate(db, ID);
-    expect(new URL(feed.url).searchParams.get("chave")).toBe(
-      hmac(NEW_SALT, "portal-feed-key", feed.id),
+    const [portal] = await createPortalKeys(SECRET, "https://site.exemplo.test").list(portalDb());
+    expect(new URL(portal?.url ?? "").searchParams.get("chave")).toBe(
+      hmac(NEW_SALT, "portal-feed-key", ID),
     );
   });
 

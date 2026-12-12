@@ -12,7 +12,7 @@ import { type ConnectionStatus, readConnectionStatus } from "./protocol.js";
  * O dono consente na instalação e a chave vale desde então; o marketplace
  * aprova do lado dele e informa o andamento no `connection_status_endpoint`
  * do documento do cliente. Sem tarefa em segundo plano, a instalação consulta
- * quando o dono abre /painel/marketplace (no máximo a cada 5 minutos por
+ * quando o dono abre a tela Portais e marketplaces (no máximo a cada 5 minutos por
  * conexão), quando ele volta do marketplace e quando pede "Verificar agora".
  *
  * - `pending`, `approved` e `suspended`: só mostram o andamento; a chave continua valendo.
@@ -171,6 +171,7 @@ export async function refreshConnectionStatus(
       statusUpdatedAt: Number.isNaN(updatedAt.getTime()) ? null : updatedAt,
       statusCheckedAt: now,
       // Recusada ou encerrada, a conexão não usa mais o connection_token (#383).
+      // A seleção de ofertas dela fica guardada: a conexão por OAuth tem origem (#398).
       ...(revoke ? { revokedAt: now, connectionToken: null } : {}),
     })
     .where(
@@ -274,12 +275,15 @@ export async function listEndedConnections(db: Database): Promise<EndedConnectio
 }
 
 /**
- * Tira da lista uma conexão recusada ou encerrada. Só apaga linha já
- * revogada por `rejected` ou `ended`; a conexão ativa nunca é afetada.
+ * Tira da lista uma conexão recusada ou encerrada: limpa o status, que é o que
+ * a mostra. A linha fica, porque guarda a seleção de ofertas para uma
+ * reconexão da mesma origem (ADR-024, #398). Só muda linha já revogada por
+ * `rejected` ou `ended`; a conexão ativa nunca é afetada.
  */
 export async function dismissEndedConnection(db: Database, id: string): Promise<boolean> {
   const [result] = await db
-    .delete(marketplaceConnections)
+    .update(marketplaceConnections)
+    .set({ status: null })
     .where(
       and(
         eq(marketplaceConnections.id, id),

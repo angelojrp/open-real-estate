@@ -27,7 +27,7 @@ A lista é **fechada** (`additionalProperties: false` em todos os níveis). Um c
 | `installMethod` | `automatic` (assistente pela API da hospedagem), `guided` (assistente passo a passo), `manual` (roteiro de instalação), `docker` (imagem da instalação por Docker Compose, desde a 1.1) ou `unknown` (sem `INSTALL_METHOD`). |
 | `publishedOffers` | Faixa das ofertas no ar (publicadas e disponíveis), calculada no envio: `0`, `1-10`, `11-50` ou `51+`. |
 | `features.marketplace` | Há conexão ativa com algum marketplace (#331). |
-| `features.portals` | O feed dos portais está ligado. |
+| `features.portals` | Há ao menos um portal ligado (#320). A quantidade não é enviada. |
 | `features.team` | Mais de uma pessoa com acesso ao painel. |
 | `uf` | Sigla da UF, só se o dono marcou a caixa à parte; senão `null`. |
 

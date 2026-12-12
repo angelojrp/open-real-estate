@@ -20,6 +20,7 @@ Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma pr�
 - [Reconciliação](#reconciliação)
 - [Respostas e erros](#respostas-e-erros)
 - [Conteúdo](#conteúdo)
+- [Seleção por destino](#seleção-por-destino)
 - [Versões](#versões)
 
 ## Três mecanismos
@@ -73,7 +74,7 @@ Para receber o [aviso de mudança](#aviso-de-mudança), o marketplace declara no
 
 Para serviços que não implementam o protocolo de conexão:
 
-1. O dono do site abre **Marketplace** no painel, dá um nome à conexão (por exemplo, o nome do marketplace) e clica em "Gerar chave para copiar". Cada vez cria uma conexão manual nova, sem origem.
+1. O dono do site abre **Portais e marketplaces** no painel, dá um nome à conexão (por exemplo, o nome do marketplace) e clica em "Gerar chave para copiar". Cada vez cria uma conexão manual nova, sem origem.
 2. O painel mostra uma vez a chave e o endereço do feed (`https://<site>/api/marketplace/v2/offers`).
 3. O dono informa os dois no marketplace.
 
@@ -327,6 +328,21 @@ Desde a 2.1, cada foto pode trazer `variants`: versões da mesma foto reduzidas 
 - **Mesmo filtro da original.** A versão responde `404` quando a original responderia: quando o imóvel não tem mais oferta publicada e disponível no site.
 - **Endereço estável.** Enquanto a foto não muda, o endereço da versão também não muda. Foto nova ganha outro endereço e gera `offers.changed`. Copie a versão uma vez e só baixe de novo quando o endereço mudar.
 - **Concorrência.** A versão pode ser gerada no primeiro pedido, uma por vez, numa hospedagem compartilhada. Baixe no máximo **2 fotos ao mesmo tempo** por instalação.
+
+## Seleção por destino
+
+> Decidido no [ADR-024](../adr/adr-024-destinos-de-divulgacao.md) e implementado na #398. O dono faz a escolha de cada conexão na tela dela, desde a #400.
+
+O dono do site escolhe as ofertas **de cada conexão**. Duas chaves do mesmo site podem, então, receber listas diferentes. O contrato não muda: os caminhos, os campos, o cursor, os erros e a `version` são os mesmos, e o marketplace não precisa alterar nada.
+
+- **O filtro é o da conexão dona da chave**, igual na [leitura completa](#leitura-completa) e na [busca por ids](#busca-por-ids). Onde este guia diz "marcadas para divulgação", leia "marcadas para esta conexão".
+- **Uma oferta que o dono tira da sua conexão se comporta como retirada.** Ela deixa de vir na página e na busca, mesmo que continue no site e em outros marketplaces. A resposta não diz o motivo.
+- **O aviso segue a seleção.** Marcar ou desmarcar uma oferta gera `offers.changed` só para a conexão afetada. Uma oferta fora da sua seleção não gera aviso quando é editada. A exceção é a oferta apagada: o id dela pode chegar a quem nunca a recebeu, e a busca volta sem ela.
+- **Conexão nova** começa com todas as ofertas, menos as que o dono deixou fora dos destinos novos. A oferta criada depois entra em todas as conexões, até o dono a tirar.
+- **Reconectar** pela mesma origem mantém a seleção, mesmo depois de a conexão ter sido desligada. A conexão manual, que não tem origem, começa de novo.
+- **Não compare sites pela quantidade de ofertas.** O feed mostra o que o dono escolheu para a sua conexão, não o catálogo inteiro do site.
+
+Os portais que leem o [VRSync](vrsync/README.md) seguem a mesma regra: cada um tem o próprio endereço e a própria seleção, e o XML não muda.
 
 ## Versões
 

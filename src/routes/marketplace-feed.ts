@@ -78,6 +78,8 @@ function parseIds(value: unknown): string[] | null {
  *   por cursor em ordem crescente de id;
  * - GET /api/marketplace/v2/offers/lookup?ids=: busca por ids, com o mesmo filtro.
  *
+ * O filtro é a seleção de ofertas da conexão dona da chave (ADR-024, #398).
+ *
  * A chave é conferida antes de qualquer outra coisa: sem conexão ativa, com a
  * chave revogada ou desconhecida, responde 401, e o marketplace retira as
  * ofertas do site. Só depois o pedido é validado (400) e o banco consultado.
@@ -95,17 +97,18 @@ export const marketplaceFeedRoutes: FastifyPluginAsyncTypebox<MarketplaceFeedOpt
     keyGenerator: rateLimitKey,
   });
 
-  /** Confere a chave; sem chave válida, já responde 401 e devolve false. */
-  async function authorize(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+  /** Confere a chave e devolve o id da conexão dela; sem chave válida, já responde 401 (null). */
+  async function authorize(request: FastifyRequest, reply: FastifyReply): Promise<string | null> {
     // O feed muda a cada publicação: nenhum intermediário guarda a resposta.
     reply.header("cache-control", "no-store");
     const token = bearerToken(request.headers.authorization);
-    if (token && (await verifyToken(db, token))) return true;
+    const connectionId = token ? await verifyToken(db, token) : null;
+    if (connectionId) return connectionId;
     reply
       .code(401)
       .header("www-authenticate", 'Bearer realm="marketplace", error="invalid_token"')
       .send({ error: "invalid_token" as const });
-    return false;
+    return null;
   }
 
   const invalid = (reply: FastifyReply, body: FeedV2ErrorData) => reply.code(400).send(body);
@@ -117,7 +120,8 @@ export const marketplaceFeedRoutes: FastifyPluginAsyncTypebox<MarketplaceFeedOpt
       schema: { response: { 200: FeedPage, 400: FeedV2Error, 401: FeedV2Error } },
     },
     async (request, reply) => {
-      if (!(await authorize(request, reply))) return reply;
+      const connectionId = await authorize(request, reply);
+      if (!connectionId) return reply;
       const query = request.query as Record<string, unknown>;
       const limit = parseLimit(query.limit);
       if (limit === null) return invalid(reply, FEED_V2_ERROR_EXAMPLES.invalidLimit);
@@ -135,7 +139,8 @@ export const marketplaceFeedRoutes: FastifyPluginAsyncTypebox<MarketplaceFeedOpt
         if (!decoded) return invalid(reply, FEED_V2_ERROR_EXAMPLES.invalidCursor);
         afterId = decoded;
       }
-      const { body, lastId } = await loadFeedPage(db, await site.identity(), baseUrl, {
+      const identity = await site.identity();
+      const { body, lastId } = await loadFeedPage(db, connectionId, identity, baseUrl, {
         limit,
         afterId,
       });
@@ -150,10 +155,13 @@ export const marketplaceFeedRoutes: FastifyPluginAsyncTypebox<MarketplaceFeedOpt
       schema: { response: { 200: FeedLookup, 400: FeedV2Error, 401: FeedV2Error } },
     },
     async (request, reply) => {
-      if (!(await authorize(request, reply))) return reply;
+      const connectionId = await authorize(request, reply);
+      if (!connectionId) return reply;
       const ids = parseIds((request.query as Record<string, unknown>).ids);
       if (!ids) return invalid(reply, FEED_V2_ERROR_EXAMPLES.invalidIds);
-      return reply.send(await loadFeedLookup(db, await site.identity(), baseUrl, ids));
+      return reply.send(
+        await loadFeedLookup(db, connectionId, await site.identity(), baseUrl, ids),
+      );
     },
   );
 };

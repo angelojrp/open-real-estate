@@ -6,7 +6,7 @@ import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { Value } from "typebox/value";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { marketplaceConnections, offers, properties } from "../src/db/schema.js";
+import { destinationOffers, marketplaceConnections, offers, properties } from "../src/db/schema.js";
 import { checkClientMetadata } from "../src/marketplace/client-metadata.js";
 import {
   activateConnectionKey,
@@ -720,15 +720,19 @@ describe("despachante do aviso de mudança (#374)", async () => {
     expect(offerIdsOf(notices().at(-1))).toContain(other.offerId);
   });
 
-  it("oferta fora do marketplace não vai no aviso", async () => {
+  it("oferta fora da seleção da conexão não vai no aviso dela", async () => {
     const { offerId } = await publishedListing();
     const connection = await connect();
     const since = (await row(connection.id)).noticeWatermark ?? new Date(0);
     await db
       .update(offers)
-      .set({ shareOnMarketplace: false, updatedAt: new Date(since.getTime() + 1000) })
+      .set({ updatedAt: new Date(since.getTime() + 1000) })
       .where(eq(offers.id, offerId));
-    expect(await changedOffersSince(db, since)).toEqual([]);
+    expect(await changedOffersSince(db, connection.id, since)).toHaveLength(1);
+    await db
+      .insert(destinationOffers)
+      .values({ destinationId: connection.id, offerId, shared: false, changedAt: since });
+    expect(await changedOffersSince(db, connection.id, since)).toEqual([]);
   });
 
   it("sem oferta alterada, a pendência sai sem envio", async () => {

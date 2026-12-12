@@ -28,7 +28,7 @@ Três ferramentas, todas de leitura: buscar ofertas, ver uma oferta e ver o anun
 
 ### 2. Público, e desligado até o dono ligar
 
-O endereço `/mcp` não pede chave. Ele só responde depois que o dono liga o acesso em **Google e portais › Agentes de IA** (`/painel/agentes`). Desligado, responde 404. A escolha vale no pedido seguinte e não vai na exportação do site.
+O endereço `/mcp` não pede chave. Ele só responde depois que o dono liga o acesso em **Google e Agentes de IA › Agentes de IA** (`/painel/agentes`). Desligado, responde 404. A escolha vale no pedido seguinte e não vai na exportação do site.
 
 ### 3. Preferência por oferta
 

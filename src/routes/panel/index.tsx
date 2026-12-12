@@ -53,14 +53,13 @@ import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
 import { dataPanelRoutes } from "./data.js";
 import { demandPanelRoutes } from "./demands.js";
+import { destinationPanelRoutes } from "./destinations.js";
 import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { installStatsPanelRoutes } from "./install-stats.js";
-import { marketplacePanelRoutes } from "./marketplace.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { newsPanelRoutes } from "./news.js";
-import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
 import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
@@ -145,7 +144,7 @@ export interface PanelOptions {
   secret: string;
   /** E-mail de envio configurável pelo dono (/painel/email). */
   email: AppMailer;
-  /** Endereço e chave do feed dos portais (/painel/portais, #174). */
+  /** Endereço e chave do feed dos portais (tela Portais e marketplaces, #174). */
   portals: PortalKeys;
   /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
   identityProvider?: boolean;
@@ -485,19 +484,26 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(settingsPanelRoutes, { site, prefix: "/configuracoes" });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
-  await app.register(marketplacePanelRoutes, {
+  await app.register(destinationPanelRoutes, {
     db,
     site,
+    portals,
     baseUrl,
     secret,
     ...(opts.fetchStatus ? { fetchStatus: opts.fetchStatus } : {}),
     ...(opts.fetchDiscovery ? { fetchDiscovery: opts.fetchDiscovery } : {}),
-    prefix: "/marketplace",
   });
-  await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
   await app.register(agentPanelRoutes, { db, site, baseUrl, prefix: "/agentes" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
-  await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
+  await app.register(catalogRoutes, {
+    db,
+    site,
+    storage,
+    baseUrl,
+    secret,
+    portals,
+    prefix: "/imoveis",
+  });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
   await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
   await app.register(installStatsPanelRoutes, {

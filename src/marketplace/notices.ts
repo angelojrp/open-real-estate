@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { decryptSecret } from "../auth/email-settings.js";
-import { isSharedPurpose, SHARED_PURPOSES } from "../catalog/model.js";
+import { SHARED_PURPOSES } from "../catalog/model.js";
 import type { BackgroundTasks } from "../contacts/background.js";
 import type { Database } from "../db/client.js";
 import { feedOfferChanges, marketplaceConnections, offers, properties } from "../db/schema.js";
+import { choicesChangedSince, inSelection } from "../destinations/selection.js";
 import { SafeFetchError, safePost } from "../net/safe-fetch.js";
 import { originOf } from "./credentials.js";
 import { markNoticePending, notifiable, seconds } from "./notice-marks.js";
@@ -37,9 +38,9 @@ export { markNoticePending };
  *    (prazo vencido e sem reserva válida): dois processos, ou dois
  *    acionamentos, não mandam o mesmo aviso. A reserva vence sozinha em
  *    NOTICE_CLAIM_MS, para um processo que caiu não travar a conexão.
- * 4. **Conteúdo.** As ofertas alteradas desde a marca d'água da conexão
- *    (updated_at da oferta ou do imóvel), já publicadas alguma vez e de
- *    finalidade que o feed divulga, em avisos offers.changed de até 100 ids.
+ * 4. **Conteúdo.** As ofertas da seleção da conexão alteradas desde a marca
+ *    d'água dela (updated_at da oferta ou do imóvel), já publicadas alguma vez e
+ *    de finalidade que o feed divulga, em avisos offers.changed de até 100 ids.
  *    A marca só avança quando todos os avisos da rodada recebem 2xx.
  * 5. **Novas tentativas.** Uma falha agenda a próxima pelo
  *    NOTICE_RETRY_DELAYS_SECONDS (1, 5, 15 e 60 min, depois a cada 6 h)
@@ -53,9 +54,10 @@ export { markNoticePending };
  *
  * Avisos explícitos (#375; src/marketplace/notice-marks.ts):
  *
- * - **Ofertas que a data não registra** (apagadas, divulgação marcada ou
- *   desmarcada, município ou bairro antigo ligado) vêm de feed_offer_changes,
- *   pela mesma marca d'água, junto com as do updated_at.
+ * - **Ofertas que a data não registra** (apagadas, município ou bairro antigo
+ *   ligado) vêm de feed_offer_changes, pela mesma marca d'água, junto com as do
+ *   updated_at. As marcadas ou desmarcadas na conexão vêm da data da escolha
+ *   (src/destinations/selection.ts, #398).
  * - **catalog.reset** (importação, migração) e **advertiser.changed**
  *   (identidade do site) são marcas por conexão. O catalog.reset sai sozinho,
  *   no lugar dos outros avisos da rodada: a leitura completa cobre tudo. A
@@ -124,57 +126,49 @@ export interface ChangedOffer {
 }
 
 /**
- * Ofertas alteradas depois de `since`: a oferta ou o imóvel dela. Só as
- * publicadas alguma vez (um rascunho nunca esteve no feed) e de finalidade
- * que o feed divulga. A retirada, a despublicação e a indisponibilidade
- * também mudam updated_at, então entram: o marketplace busca o id, e o que
- * não voltar sai.
+ * O que o próximo aviso da conexão diz: as ofertas que dizem respeito a ela e
+ * mudaram depois de `since`. Só as publicadas alguma vez (um rascunho nunca
+ * esteve no feed) e de finalidade que o feed divulga. Junta:
  *
- * Junta as registradas em feed_offer_changes depois de `since` (#375): a
- * apagada entra sempre (não há como saber se esteve no feed); a que existe,
- * pelo mesmo filtro. Cada oferta uma vez, com a data mais recente. Em ordem
- * da mudança, do mais antigo para o mais recente.
+ * - as da seleção dela (ADR-024, #398) com a oferta ou o imóvel alterado. A
+ *   retirada, a despublicação e a indisponibilidade também mudam updated_at,
+ *   então entram: o marketplace busca o id, e o que não voltar sai;
+ * - as marcadas ou desmarcadas nela. A escolha de outra conexão não aparece;
+ * - as de feed_offer_changes (#375), que valem para todas: a apagada entra
+ *   sempre (a seleção sumiu com ela, e não há como saber se esteve no feed); a
+ *   que existe, pelo mesmo filtro da seleção.
+ *
+ * Cada oferta uma vez, com a data mais recente. Em ordem da mudança, do mais
+ * antigo para o mais recente.
  */
-export async function changedOffersSince(db: Database, since: Date): Promise<ChangedOffer[]> {
+export async function changedOffersSince(
+  db: Database,
+  connectionId: string,
+  since: Date,
+): Promise<ChangedOffer[]> {
   const changedAt = sql<Date>`greatest(${offers.updatedAt}, ${properties.updatedAt})`.mapWith(
     offers.updatedAt,
+  );
+  const inFeed = and(
+    isNotNull(offers.publishedAt),
+    inArray(offers.purpose, [...SHARED_PURPOSES]),
+    inSelection({ destinationId: connectionId }),
   );
   const dated = await db
     .select({ id: offers.id, changedAt })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
-    .where(
-      and(
-        isNotNull(offers.publishedAt),
-        inArray(offers.purpose, [...SHARED_PURPOSES]),
-        // A oferta fora do marketplace nunca vai no aviso; desmarcar a
-        // divulgação entra por feed_offer_changes (saveSharing).
-        eq(offers.shareOnMarketplace, true),
-        or(gt(offers.updatedAt, since), gt(properties.updatedAt, since)),
-      ),
-    );
+    .where(and(inFeed, or(gt(offers.updatedAt, since), gt(properties.updatedAt, since))));
   const recorded = await db
-    .select({
-      id: feedOfferChanges.offerId,
-      changedAt: feedOfferChanges.changedAt,
-      existing: offers.id,
-      publishedAt: offers.publishedAt,
-      purpose: offers.purpose,
-    })
+    .select({ id: feedOfferChanges.offerId, changedAt: feedOfferChanges.changedAt })
     .from(feedOfferChanges)
     .leftJoin(offers, eq(offers.id, feedOfferChanges.offerId))
-    .where(gt(feedOfferChanges.changedAt, since));
+    .where(and(gt(feedOfferChanges.changedAt, since), or(isNull(offers.id), inFeed)));
+  const chosen = await choicesChangedSince(db, connectionId, since);
   const byId = new Map<string, ChangedOffer>();
-  for (const item of dated) byId.set(item.id, item);
-  for (const item of recorded) {
-    const gone = item.existing === null;
-    if (!gone && (item.publishedAt === null || !item.purpose || !isSharedPurpose(item.purpose))) {
-      continue;
-    }
+  for (const item of [...dated, ...recorded, ...chosen]) {
     const known = byId.get(item.id);
-    if (!known || item.changedAt > known.changedAt) {
-      byId.set(item.id, { id: item.id, changedAt: item.changedAt });
-    }
+    if (!known || item.changedAt > known.changedAt) byId.set(item.id, item);
   }
   return [...byId.values()].sort(
     (a, b) => a.changedAt.getTime() - b.changedAt.getTime() || (a.id < b.id ? -1 : 1),
@@ -388,7 +382,7 @@ export async function deliverNotices(
   // Momento da leitura: uma gravação com data até ele menos a margem já está
   // no banco, e a marca d'água pode passar dela (abaixo).
   const readAt = new Date(Math.min(Date.now(), now.getTime()));
-  const changes = await changedOffersSince(db, watermark);
+  const changes = await changedOffersSince(db, id, watermark);
   const { resetAt, advertiserAt } = row;
   const notices = buildChangeNotices(id, changes, { resetAt, advertiserAt });
   for (const notice of notices) {

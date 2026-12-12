@@ -363,10 +363,12 @@ export const marketplaceConnections = mysqlTable(
 );
 
 /**
- * Mudança no feed que a data de alteração não registra (#375): oferta
- * apagada (a linha some), marcada ou desmarcada para o marketplace, ou com o
- * município ou o bairro antigo ligado à lista. O aviso de mudança junta estas
- * linhas às ofertas com updated_at depois da marca d'água de cada conexão.
+ * Mudança no feed que a data de alteração não registra e que vale para todas
+ * as conexões (#375): oferta apagada (a linha some) ou com o município ou o
+ * bairro antigo ligado à lista. A escolha das ofertas de uma conexão não passa
+ * por aqui: ela tem a própria data em destination_offers (#398). O aviso de
+ * mudança junta estas linhas às ofertas com updated_at depois da marca d'água
+ * de cada conexão.
  * Uma linha por oferta, sem chave estrangeira (a oferta pode não existir
  * mais); gravada só quando alguma conexão recebe aviso e apagada quando
  * todas as marcas d'água passaram dela.
@@ -429,22 +431,29 @@ export const marketplaceAuthorizations = mysqlTable(
 );
 
 /**
- * Endereço do feed dos portais (VRSync, #174). A chave do endereço não é
- * guardada: ela é o HMAC do id da linha ativa com uma chave derivada do
- * AUTH_SECRET (src/portals/keys.ts). Trocar a chave revoga a linha e cria
- * outra; há no máximo uma ativa.
+ * Portais que leem o feed VRSync, um por linha (#174; ADR-024, #320). A chave
+ * do endereço não é guardada: ela é o HMAC de `keyId` com uma chave derivada do
+ * AUTH_SECRET (src/portals/keys.ts). Trocar o endereço grava outro `keyId` na
+ * mesma linha; desligar grava `revokedAt`. O `id` do portal não muda.
  */
 export const portalFeedKeys = mysqlTable(
   "portal_feed_keys",
   {
-    /** UUID aleatório: a entrada do HMAC que dá a chave do endereço. */
+    /** Identidade do portal: continua a mesma quando o endereço é trocado. */
     id: varchar("id", { length: 36 }).primaryKey(),
-    /** Dono que ligou o feed ou trocou a chave; null depois que o acesso dele é removido. */
+    /** Nome dado pelo dono. O padrão é o do endereço único de antes da #320. */
+    name: varchar("name", { length: 100 }).notNull().default("Portais"),
+    /**
+     * UUID aleatório: a entrada do HMAC que dá a chave do endereço. Null só na
+     * linha gravada por uma versão anterior à #320, que usava o próprio id.
+     */
+    keyId: varchar("key_id", { length: 36 }),
+    /** Dono que adicionou o portal ou trocou o endereço; null depois que o acesso dele é removido. */
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
-    /** Última leitura aceita, gravada no máximo a cada alguns minutos. */
+    /** Última leitura do endereço atual, gravada no máximo a cada alguns minutos. */
     lastReadAt: datetime("last_read_at", { fsp: 3 }),
     revokedAt: datetime("revoked_at", { fsp: 3 }),
   },
@@ -672,14 +681,12 @@ export const offers = mysqlTable(
     /** Última vez que alguém do painel confirmou ou negou a disponibilidade; null se nunca. */
     availabilityCheckedAt: datetime("availability_checked_at", { fsp: 3 }),
     /**
-     * Divulgada no feed do marketplace (ADR-004, #27) enquanto publicada e
-     * disponível. Padrão: todas; só o dono desmarca, em /painel/marketplace.
+     * Ponto de partida dos marketplaces (ADR-024, #398): a oferta entra nos que
+     * forem conectados daqui em diante. Não filtra feed: a escolha de cada
+     * conexão fica em destination_offers. Padrão: todas; só o dono desmarca.
      */
     shareOnMarketplace: boolean("share_on_marketplace").notNull().default(true),
-    /**
-     * Enviada ao feed dos portais (VRSync, #174) enquanto publicada, disponível
-     * e sem pendência. Padrão: todas; só o dono desmarca, em /painel/portais.
-     */
+    /** Ponto de partida dos portais, com a mesma regra (ADR-024, #398). */
     shareOnPortals: boolean("share_on_portals").notNull().default(true),
     /**
      * Liberada para as consultas de agentes de IA (ADR-018, #30) enquanto
@@ -693,6 +700,33 @@ export const offers = mysqlTable(
   (table) => [
     uniqueIndex("offers_property_purpose_idx").on(table.propertyId, table.purpose),
     index("offers_status_published_at_idx").on(table.status, table.publishedAt),
+  ],
+);
+
+/**
+ * Seleção de ofertas por destino de divulgação (ADR-024, #398): só o que o dono
+ * escolheu diferente do padrão. Par sem linha vai ao destino, então a oferta
+ * nova entra em todos sem gravar nada. Leitura e escrita só por
+ * src/destinations/selection.ts.
+ *
+ * `destinationId` é o id da conexão (marketplace_credentials) ou do portal
+ * (portal_feed_keys): sem chave estrangeira, porque são duas tabelas.
+ */
+export const destinationOffers = mysqlTable(
+  "destination_offers",
+  {
+    destinationId: varchar("destination_id", { length: 36 }).notNull(),
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    /** false: não vai a este destino; true: voltou a ir. */
+    shared: boolean("shared").notNull(),
+    /** Quando a escolha mudou: o aviso de mudança da conexão parte daqui. */
+    changedAt: datetime("changed_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.destinationId, table.offerId] }),
+    index("destination_offers_offer_id_idx").on(table.offerId),
   ],
 );
 

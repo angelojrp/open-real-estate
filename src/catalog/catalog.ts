@@ -28,6 +28,7 @@ import {
   states,
   teamMembers,
 } from "../db/schema.js";
+import { inSelection, type Selection } from "../destinations/selection.js";
 import { listPublicTeam, type TeamMember, type Transaction } from "../site/team.js";
 import { localDay } from "../stats/model.js";
 import type {
@@ -577,10 +578,11 @@ export interface PublicOfferFilters {
   pricePurpose?: OfferPurpose;
   /** Só as ofertas publicadas depois deste momento (alerta de imóvel novo, #175). */
   publishedSince?: Date;
-  /** Só as ofertas marcadas para divulgação no marketplace (feed, ADR-004, #27). */
-  marketplace?: boolean;
-  /** Só as ofertas marcadas para os portais (feed VRSync, #174). */
-  portals?: boolean;
+  /**
+   * Só as ofertas da seleção de um destino de divulgação (ADR-024, #398): os
+   * feeds do marketplace e dos portais. Deixa a temporada de fora (#241).
+   */
+  selection?: Selection;
   /** Só as ofertas liberadas para agentes de IA (ADR-018, #30). */
   agents?: boolean;
   /** Só esta oferta (consulta de um agente, #30). */
@@ -706,14 +708,11 @@ export async function listPublishedOffers(
           ? and(eq(offers.purpose, "seasonal"), gte(offers.maxGuests, filters.minGuests))
           : undefined,
         // Divulgação (#27): soma-se a publicada e disponível, nunca as substitui.
-        filters.marketplace ? eq(offers.shareOnMarketplace, true) : undefined,
-        filters.portals ? eq(offers.shareOnPortals, true) : undefined,
+        filters.selection ? inSelection(filters.selection) : undefined,
         filters.agents ? eq(offers.shareWithAgents, true) : undefined,
         // Os feeds só conhecem venda e aluguel mensal (#241); os agentes recebem a
         // temporada com a unidade do preço desde o contrato 1.1 (#364).
-        filters.marketplace || filters.portals
-          ? inArray(offers.purpose, [...SHARED_PURPOSES])
-          : undefined,
+        filters.selection ? inArray(offers.purpose, [...SHARED_PURPOSES]) : undefined,
         filters.offerId ? eq(offers.id, filters.offerId) : undefined,
         filters.offerIds
           ? filters.offerIds.length > 0
@@ -914,17 +913,20 @@ export interface PortalOffer extends PublicOffer {
 
 /**
  * Ofertas publicadas e disponíveis para a tela e o feed dos portais (#174).
- * Com `shared`, só as marcadas para os portais (o feed); sem ele, todas (a
- * tela mostra as pendências antes de o dono marcar).
+ * Com `portalId`, só as da seleção daquele portal (o feed); sem ele, todas (a
+ * tela mostra as pendências antes de o dono marcar), ou só as de `offerIds`.
  */
 export async function listPortalOffers(
   db: Database,
-  { shared = false }: { shared?: boolean } = {},
+  { portalId, offerIds }: { portalId?: string; offerIds?: string[] } = {},
 ): Promise<PortalOffer[]> {
   // A temporada não vai aos portais (#241): nem ao feed, nem às pendências da tela.
-  const list = (await listPublishedOffers(db, shared ? { portals: true } : {})).filter((offer) =>
-    isSharedPurpose(offer.purpose),
-  );
+  const list = (
+    await listPublishedOffers(db, {
+      ...(portalId ? { selection: { destinationId: portalId } } : {}),
+      ...(offerIds ? { offerIds } : {}),
+    })
+  ).filter((offer) => isSharedPurpose(offer.purpose));
   const ids = [...new Set(list.map((offer) => offer.propertyId))];
   if (ids.length === 0) return [];
   const rows = await db

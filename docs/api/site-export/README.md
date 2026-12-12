@@ -16,9 +16,20 @@ Os nomes seguem o modelo do projeto, com os mesmos códigos do [feed do marketpl
 
 ## O que vai e o que fica
 
-Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa e, desde a 1.2, os links de vídeo e tour, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação, valores dos campos, fotos na ordem da galeria e, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente.
+Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa e, desde a 1.2, os links de vídeo e tour, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação (nos marketplaces e portais, só o [ponto de partida](#divulgação-nos-marketplaces-e-portais)), valores dos campos, fotos na ordem da galeria e, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente.
 
-Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas e preferências do resumo semanal. O pacote tem endereço exato, contatos da equipe e contatos dos clientes das demandas: guarde-o como um documento.
+Fica de fora: usuários, sessões e passkeys, e-mail de envio, conexões a marketplaces e portais (endereços, chaves, tokens e a seleção de ofertas de cada um), estatísticas e preferências do resumo semanal. O pacote tem endereço exato, contatos da equipe e contatos dos clientes das demandas: guarde-o como um documento.
+
+## Divulgação nos marketplaces e portais
+
+Cada conexão de marketplace e cada portal tem a própria seleção de ofertas ([ADR-024](../../adr/adr-024-destinos-de-divulgacao.md#8-exportação-e-importação)). **A seleção de cada destino não vai no pacote**: em outra instalação, o dono conecta os destinos de novo e a refaz.
+
+Cada oferta leva só o **ponto de partida**, em `shareOnMarketplace` e `shareOnPortals`: se ela entra nos marketplaces e nos portais que forem ligados depois. Uma oferta tirada de um só destino continua com a marca do ponto de partida.
+
+Na importação:
+
+- as duas marcas viram o ponto de partida do site de destino, inclusive as de pacotes 1.x anteriores à seleção por destino;
+- se o site já tem destinos, a oferta importada entra neles pelo ponto de partida. A marca falsa a deixa fora de todos os destinos daquele tipo, inclusive da seleção guardada de um marketplace desligado.
 
 ## Importação
 

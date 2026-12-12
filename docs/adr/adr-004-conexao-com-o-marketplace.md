@@ -1,10 +1,10 @@
 # ADR-004 — Conexão com o marketplace
 
-- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329) · temporada fora dos feeds na #241 · contrato do feed substituído pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (feed v2, #371)
+- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329) · temporada fora dos feeds na #241 · contrato do feed substituído pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (feed v2, #371) · endereço VRSync único e seleção única dos portais substituídos pelo [ADR-024](adr-024-destinos-de-divulgacao.md) (épico #325, implementado nas #320 e #398)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), [ADR-023](adr-023-feed-do-marketplace-v2.md), [padrões a estudar](../research/existing-standards.md)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), [ADR-023](adr-023-feed-do-marketplace-v2.md), [ADR-024](adr-024-destinos-de-divulgacao.md), [padrões a estudar](../research/existing-standards.md)
 
 ---
 
@@ -15,6 +15,8 @@ O corretor administra a própria instalação e pode autorizar o marketplace a b
 > **Substituição parcial ([ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), #329).** A forma de conectar e o número de conexões mudaram: a conexão segue o OAuth 2.0 com a instalação como servidor de autorização, com vários marketplaces e uma chave por origem. Continuam valendo deste ADR o feed buscado pelo marketplace (§1), a escolha das ofertas, o conteúdo e o contrato do feed (§3), a credencial guardada como hash e o feed para os portais (#174). A regra de uma só chave ativa (#27) saiu na #331, e a conexão por redirecionamento (#206), na #333.
 
 > **Substituição do contrato do feed ([ADR-023](adr-023-feed-do-marketplace-v2.md), #371).** O feed passa à versão 2, que substitui o v1 sem período de convivência, porque o v1 não está em uso em produção. A leitura completa passa a ser paginada por cursor, entram a busca por ids e o aviso de mudança, e a retirada por ausência só vale depois da última página. Continuam valendo deste ADR o feed buscado pelo marketplace como fonte de verdade (§1), a escolha das ofertas, o que vai e o que nunca vai no feed (§3), a credencial guardada como hash e o feed para os portais (#174). O aviso ao salvar, que o §1 previa e a #27 adiou, é o aviso de mudança do ADR-023: uma pista sem dados, enviada em segundo plano.
+
+> **Destinos de divulgação ([ADR-024](adr-024-destinos-de-divulgacao.md), #319).** Cada portal passa a ter o próprio endereço, até 10, e cada portal e cada marketplace, a própria seleção de ofertas. `share_on_marketplace` e `share_on_portals` viram o ponto de partida dos destinos novos. Continuam valendo deste ADR a chave derivada e não guardada, o `404` para a chave errada, as pendências, o conteúdo do XML e o que nunca vai nos feeds. Os vários portais vieram na #320, e a seleção por destino, na #398.
 
 ---
 
@@ -60,7 +62,7 @@ O hash é SHA-256, sem sal nem custo, porque a chave é aleatória e longa; for�
 
 ### Escolha das ofertas
 
-A oferta ganhou `share_on_marketplace` (padrão verdadeiro). O dono marca ou desmarca as ofertas na tela Marketplace, depois de conectar (#274). O feed usa `listPublishedOffers` com o filtro `marketplace`, que se soma a publicada e disponível; a localização passa por `publicLocation`, como no site.
+A oferta ganhou `share_on_marketplace` (padrão verdadeiro). O dono marca ou desmarca as ofertas na tela Marketplace, depois de conectar (#274). O feed usa `listPublishedOffers` com o filtro `marketplace`, que se soma a publicada e disponível; a localização passa por `publicLocation`, como no site. *(O [ADR-024](adr-024-destinos-de-divulgacao.md#3-seleção-só-o-que-foge-do-padrão-é-guardado) troca essa seleção única por uma por conexão, e a coluna vira o ponto de partida das novas.)*
 
 ### Contrato
 
@@ -82,12 +84,12 @@ O corretor cadastra o mesmo imóvel no site e em cada portal, e a disponibilidad
 
 - **Os portais só aceitam um endereço.** Não enviam cabeçalho de autorização, então a chave vai na querystring: `GET /feed/vrsync.xml?chave=<chave>`. O log da aplicação já descarta a querystring.
 - **A chave não é guardada.** Ela é o HMAC-SHA256 do id aleatório da linha ativa de `portal_feed_keys`, com uma chave derivada do `AUTH_SECRET` (HKDF), e é comparada em tempo constante. Assim a tela mostra o endereço com o botão "Copiar" sempre que o dono precisar, e quem lê só o banco não monta o endereço. Trocar o `AUTH_SECRET` muda o endereço; a tela mostra o novo.
-- **Autorização revogável.** O feed começa desligado. O dono gera o endereço em **Google e portais › Publicar em portais** (`/painel/portais`, só o dono). "Trocar o endereço" revoga a linha e cria outra na mesma transação: o endereço antigo responde **404** na leitura seguinte. "Desligar" faz o mesmo sem criar outra.
+- **Autorização revogável.** O feed começa desligado. O dono gera o endereço em **Google e portais › Publicar em portais** (`/painel/portais`, só o dono). "Trocar o endereço" revoga a linha e cria outra na mesma transação: o endereço antigo responde **404** na leitura seguinte. "Desligar" faz o mesmo sem criar outra. *(Substituído pelo [ADR-024](adr-024-destinos-de-divulgacao.md#2-portais-uma-linha-por-portal-com-a-chave-trocada-na-mesma-linha): um endereço por portal, até 10, com a chave trocada na mesma linha. O endereço atual vira o primeiro portal e continua valendo.)*
 - Chave errada, trocada, ausente ou feed desligado respondem 404, como um endereço que não existe. Limite de 60 leituras por minuto por chave. A tela mostra quando o feed foi lido pela última vez ("Ligado · lido há 3 h"); a leitura é gravada no máximo a cada 5 minutos.
 
 ### Ofertas e pendências
 
-- Cada oferta tem uma caixa de seleção (`offers.share_on_portals`, padrão: todas, como no §2). Entram as publicadas, disponíveis, marcadas **e sem pendência**. A indisponível, a retirada e a desmarcada saem na leitura seguinte, sem ação do corretor.
+- Cada oferta tem uma caixa de seleção (`offers.share_on_portals`, padrão: todas, como no §2). Entram as publicadas, disponíveis, marcadas **e sem pendência**. A indisponível, a retirada e a desmarcada saem na leitura seguinte, sem ação do corretor. *(A seleção passa a ser por portal no [ADR-024](adr-024-destinos-de-divulgacao.md#3-seleção-só-o-que-foge-do-padrão-é-guardado), e a coluna vira o ponto de partida dos portais novos.)*
 - **Pendências.** O VRSync exige o que o site não exige: bairro no anúncio, CEP, subtipo (no tipo Comercial), título de 10 a 100 caracteres, descrição de 50 a 3.000, 5 fotos em JPG, área e, conforme o tipo, quartos e banheiros. A tela mostra cada pendência por oferta ("Falta o CEP"), com link para a aba que a resolve, e a oferta com pendência não entra. Uma função só calcula as pendências para a tela e para o feed. Sem o e-mail do site, que o portal exige do anunciante, nenhuma oferta entra.
 - **Conversões.** Um `Listing` por imóvel, com venda e aluguel juntos (`Sale/Rent`). Preços em reais inteiros e áreas em m² inteiros. Condomínio e IPTU vêm do aluguel quando o imóvel tem as duas ofertas. Foto PNG, WebP ou JPEG acima de 7 MB vai pela variante JPEG de 1600 px. Os detalhes estão no [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md).
 - **Esquema.** O XSD oficial do VRSync não é público. O projeto mantém um esquema escrito a partir da documentação pública ([`docs/api/vrsync/vrsync.xsd`](../api/vrsync/vrsync.xsd)), e os testes validam o feed contra ele.

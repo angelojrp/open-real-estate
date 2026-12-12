@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { count, eq, getTableName, is, ne } from "drizzle-orm";
@@ -15,9 +16,26 @@ import {
   RESTORED_TABLES,
 } from "../src/demo/restore.js";
 import { ExportData, ExportManifest } from "../src/portability/format.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedThirdPartyData } from "./helpers.js";
+import { createPortalKeys } from "../src/portals/keys.js";
+import {
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedThirdPartyData,
+  TEST_BASE_URL,
+} from "./helpers.js";
 
-const { appSettings, cities, contacts, offers, properties, propertyPhotos, states, users } = schema;
+const {
+  appSettings,
+  cities,
+  contacts,
+  offers,
+  portalFeedKeys,
+  properties,
+  propertyPhotos,
+  states,
+  users,
+} = schema;
 
 const manifest = JSON.parse(readFileSync(join(DEMO_DIR, "manifest.json"), "utf8"));
 const data = JSON.parse(readFileSync(join(DEMO_DIR, "data.json"), "utf8")) as ExportData;
@@ -245,6 +263,25 @@ describe("site de demonstração", () => {
     expect(await total(properties)).toBe(16);
     expect(await keys()).toEqual(before);
     expect(await total(contacts)).toBe(contactsBefore);
+  });
+
+  it("a restauração apaga os portais, e o endereço deles deixa de valer (#320)", async () => {
+    await start();
+    const keys = createPortalKeys("segredo-ficticio-de-teste-com-32-caracteres", TEST_BASE_URL);
+    for (const name of ["Portal Um", "Portal Dois"]) {
+      await ctx.db
+        .insert(portalFeedKeys)
+        .values({ id: randomUUID(), name, keyId: randomUUID(), createdAt: now });
+    }
+    const [portal] = await keys.list(ctx.db);
+    const key = new URL(portal?.url ?? "").searchParams.get("chave") ?? "";
+    expect(await keys.verify(ctx.db, key)).toBe(portal?.id);
+
+    now = new Date(now.getTime() + RESTORE_INTERVAL_MS);
+    await ctx.app.inject("/healthz");
+    await ctx.app.demo?.idle();
+    expect(await ctx.db.select().from(portalFeedKeys)).toEqual([]);
+    expect(await keys.verify(ctx.db, key)).toBeNull();
   });
 
   it("restaura na inicialização quando a versão ou o pacote muda", async () => {
