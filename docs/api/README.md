@@ -342,7 +342,7 @@ O dono do site escolhe as ofertas **de cada conexão**. Duas chaves do mesmo sit
 - **Reconectar** pela mesma origem mantém a seleção, mesmo depois de a conexão ter sido desligada. A conexão manual, que não tem origem, começa de novo.
 - **Não compare sites pela quantidade de ofertas.** O feed mostra o que o dono escolheu para a sua conexão, não o catálogo inteiro do site.
 
-Os portais que leem o [VRSync](vrsync/README.md) seguem a mesma regra: cada um passa a ter o próprio endereço e a própria seleção, e o XML não muda.
+Os portais que leem o [VRSync](vrsync/README.md) seguem a mesma regra: cada um tem o próprio endereço e a própria seleção, e o XML não muda.
 
 ## Versões
 

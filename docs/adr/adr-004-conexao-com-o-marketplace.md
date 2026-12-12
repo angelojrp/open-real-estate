@@ -1,6 +1,6 @@
 # ADR-004 — Conexão com o marketplace
 
-- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329) · temporada fora dos feeds na #241 · contrato do feed substituído pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (feed v2, #371) · endereço VRSync único e seleção única dos portais substituídos pelo [ADR-024](adr-024-destinos-de-divulgacao.md) (#319, ainda não implementado)
+- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329) · temporada fora dos feeds na #241 · contrato do feed substituído pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (feed v2, #371) · endereço VRSync único e seleção única dos portais substituídos pelo [ADR-024](adr-024-destinos-de-divulgacao.md) (épico #325, implementado nas #320 e #398)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
