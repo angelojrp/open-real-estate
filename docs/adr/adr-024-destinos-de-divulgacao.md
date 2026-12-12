@@ -1,6 +1,6 @@
 # ADR-024 — Destinos de divulgação: vários portais e seleção por destino
 
-- **Status:** Proposto · vários portais (§2 e §9) implementados na #320; seleção por destino nos dados, nos feeds e nos avisos (§3 a §6), na #398; a tela Portais e marketplaces (§1 e §10), na #321; a exportação e a importação (§8), na #399; o resto, no épico #325 (#400)
+- **Status:** Proposto · vários portais (§2 e §9) implementados na #320; seleção por destino nos dados, nos feeds e nos avisos (§3 a §6), na #398; a tela Portais e marketplaces (§1 e §10), na #321; a exportação e a importação (§8), na #399; a escolha, as pendências e a contagem na tela de cada destino, o ponto de partida (§4 e §7) e os destinos na tela do imóvel, na #400
 - **Data:** 2026-12-12
 - **Deciders:** angelojrp (dono do produto), nas cinco regras do produto listadas em [Decisão](#decisão) (épico #325 e issue #319). O resto é do agente autônomo na #319 e fica para confirmar na revisão do PR: a visão comum sem tabela (§1), o armazenamento dos portais e da seleção (§2 e §3), o ponto de partida por tipo (§4), a seleção guardada sem prazo (§5), o aviso por conexão (§6) e a versão da exportação sem mudança (§8).
 - **Escopo:** backend

@@ -39,7 +39,7 @@ import {
   TokenResponse,
 } from "../src/marketplace/protocol.js";
 import { type ResolveAll, safeFetchJson } from "../src/net/safe-fetch.js";
-import { saveSharing } from "../src/routes/panel/sharing.js";
+import { saveStartingPoint } from "../src/routes/panel/sharing.js";
 import {
   browse,
   CookieJar,
@@ -609,7 +609,7 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       const recovered = "A escolha de ofertas que você tinha feito para ele volta a valer.";
       try {
         // Marketplace novo: o ponto de partida.
-        await saveSharing(db, "shareOnMarketplace", [first], []);
+        await saveStartingPoint(db, "marketplace", [first], []);
         const marketplace = await marketplaceClient(MARKETPLACE);
         const fresh = await connect(marketplace);
         expect(fresh.consent.body).toContain("2 ofertas marcadas para divulgação estão no site");

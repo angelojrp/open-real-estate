@@ -1,8 +1,8 @@
 import type { PortalOffer } from "../catalog/catalog.js";
 import type { Database } from "../db/client.js";
-import { countVrsyncListings } from "../portals/vrsync.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { type DestinationType, excludedOffers } from "./selection.js";
+import { countSent, type OfferSituation, offerSituation } from "./situation.js";
 
 /**
  * Visão comum dos destinos de divulgação (ADR-024 §1, #321), montada na leitura
@@ -48,13 +48,60 @@ export async function listDestinations(
       ...source,
       type: "marketplace" as const,
       format: "feed-v2" as const,
-      sent: selected(source.id).length,
+      sent: countSent("marketplace", selected(source.id), identity, baseUrl),
     })),
     ...sources.portals.map((source) => ({
       ...source,
       type: "portal" as const,
       format: "vrsync" as const,
-      sent: countVrsyncListings(selected(source.id), identity, baseUrl),
+      sent: countSent("portal", selected(source.id), identity, baseUrl),
     })),
   ];
+}
+
+/** Um destino ligado e a situação da oferta nele. */
+export interface OfferDestination {
+  id: string;
+  type: DestinationType;
+  name: string;
+  situation: OfferSituation;
+}
+
+/**
+ * Em quais destinos cada oferta está (#400), para a tela do imóvel. As ofertas
+ * pedidas são as que os destinos conhecem (venda e aluguel); `published`, as
+ * delas que um feed pode levar (listPortalOffers).
+ */
+export async function destinationsOfOffers(
+  db: Database,
+  sources: {
+    marketplaces: Pick<Destination, "id" | "name">[];
+    portals: Pick<Destination, "id" | "name">[];
+  },
+  offerIds: string[],
+  { published, identity }: { published: PortalOffer[]; identity: SiteIdentity },
+): Promise<Map<string, OfferDestination[]>> {
+  const list = [
+    ...sources.marketplaces.map(({ id, name }) => ({ id, name, type: "marketplace" as const })),
+    ...sources.portals.map(({ id, name }) => ({ id, name, type: "portal" as const })),
+  ];
+  const excluded = await excludedOffers(
+    db,
+    list.map((destination) => destination.id),
+  );
+  const online = new Map(published.map((offer) => [offer.id, offer]));
+  return new Map(
+    offerIds.map((offerId) => [
+      offerId,
+      list.map((destination) => ({
+        ...destination,
+        situation: offerSituation(
+          destination.type,
+          !excluded.get(destination.id)?.has(offerId),
+          online.get(offerId),
+          identity,
+        ),
+      })),
+    ]),
+  );
 }

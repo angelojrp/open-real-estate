@@ -28,6 +28,7 @@ function connection(overrides: Partial<MarketplaceConnection> = {}): Marketplace
     noticeFailedAt: null,
     noticeFailure: null,
     noticePending: false,
+    keepsSelection: true,
     ...overrides,
   };
 }

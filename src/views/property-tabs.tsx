@@ -17,8 +17,10 @@ import {
   seasonalFacts,
 } from "../catalog/model.js";
 import { MAX_PHOTOS_PER_PROPERTY } from "../catalog/photos.js";
+import type { OfferDestination } from "../destinations/overview.js";
 import type { TeamMember } from "../site/team.js";
 import { characteristicsText, PriceInput, TermsFields } from "./catalog.js";
+import { OfferDestinations } from "./destination.js";
 import { ActionButton, CsrfField, formatDate, Section } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Chip } from "./panel.js";
@@ -165,10 +167,13 @@ function OfferCard({
   propertyId,
   offer,
   csrf,
+  destinations,
 }: {
   propertyId: string;
   offer: Offer;
   csrf: string;
+  /** Em quais destinos a oferta está; só para o dono (#400). */
+  destinations?: readonly OfferDestination[] | undefined;
 }): JSX.Element {
   const url = `/painel/imoveis/${propertyId}/ofertas/${offer.id}`;
   const which = OFFER_PURPOSE_LABELS[offer.purpose].toLowerCase();
@@ -223,6 +228,7 @@ function OfferCard({
         {"Disponibilidade: "}
         <span safe>{checked}</span>
       </p>
+      <OfferDestinations destinations={destinations} />
       <div class="offer-acts">
         {published ? available : action("publicar", "Publicar no site", "primary")}
         <details class="offer-more">
@@ -317,11 +323,14 @@ export function SummaryTab({
   property,
   photoCount,
   csrf,
+  destinations,
   children,
 }: PropsWithChildren<{
   property: PropertyWithOffers;
   photoCount: number;
   csrf: string;
+  /** Destinos de cada oferta, por id; só para o dono (#400). */
+  destinations?: ReadonlyMap<string, OfferDestination[]> | undefined;
 }>): JSX.Element {
   const items = checkItems(property, photoCount);
   const missing = items.filter((item) => item.state === "missing").length;
@@ -338,7 +347,12 @@ export function SummaryTab({
       ) : (
         <div class="offer-cards">
           {property.offers.map((offer) => (
-            <OfferCard propertyId={property.id} offer={offer} csrf={csrf} />
+            <OfferCard
+              propertyId={property.id}
+              offer={offer}
+              csrf={csrf}
+              destinations={destinations?.get(offer.id)}
+            />
           ))}
         </div>
       )}
@@ -457,6 +471,7 @@ export function OfferTab({
   errors,
   unsaved,
   csrf,
+  destinations,
 }: {
   property: PropertyWithOffers;
   purpose: OfferPurpose;
@@ -464,6 +479,8 @@ export function OfferTab({
   errors: FieldErrors;
   unsaved: boolean;
   csrf: string;
+  /** Destinos da oferta mostrada; só para o dono (#400). */
+  destinations?: readonly OfferDestination[] | undefined;
 }): JSX.Element {
   const offer = property.offers.find((item) => item.purpose === purpose);
   const url = `/painel/imoveis/${property.id}/ofertas`;
@@ -518,6 +535,7 @@ export function OfferTab({
             {offer ? "Salvar oferta" : "Criar oferta"}
           </button>
         </form>
+        <OfferDestinations destinations={destinations} />
       </Section>
     </>
   );

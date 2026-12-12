@@ -1,5 +1,6 @@
-import type { Destination } from "../destinations/overview.js";
+import type { OfferDestination } from "../destinations/overview.js";
 import type { DestinationType } from "../destinations/selection.js";
+import { countLabel, type OfferSituation } from "../destinations/situation.js";
 import { Chip } from "./panel.js";
 
 /** Partes comuns aos destinos na tela Portais e marketplaces (ADR-024, #321). */
@@ -21,10 +22,20 @@ const TYPE_LABELS: Record<DestinationType, string> = {
   portal: "Portal",
 };
 
-/** Na unidade de cada destino: o portal conta anúncios; o marketplace, ofertas. */
-function sentLabel({ type, sent }: Pick<Destination, "type" | "sent">): string {
-  const unit = type === "portal" ? "anúncio" : "oferta";
-  return `Envia ${sent} ${sent === 1 ? unit : `${unit}s`}`;
+/** Tela de um destino (#400), com a escolha das ofertas dele. */
+export const destinationPath = (id: string) => `/painel/destinos/${id}`;
+
+/** Link para a tela do destino, na lista de destinos. */
+export function ChooseOffersLink({ id, name }: { id: string; name: string }): JSX.Element {
+  return (
+    <a
+      class="btn btn-secondary btn-sm"
+      href={destinationPath(id)}
+      aria-label={`Escolher as ofertas de ${name}`}
+    >
+      Escolher as ofertas
+    </a>
+  );
 }
 
 /** Estado, última leitura, tipo e, quando contada, a quantidade enviada. */
@@ -45,10 +56,64 @@ export function DestinationState({
         <span safe>{`Ligado · ${readAgo(lastReadAt, now)}`}</span>
       </Chip>
       <span class="small t2" safe>
-        {[TYPE_LABELS[type], sent === undefined ? null : sentLabel({ type, sent })]
+        {[TYPE_LABELS[type], sent === undefined ? null : `Envia ${countLabel(type, sent)}`]
           .filter(Boolean)
           .join(" · ")}
       </span>
     </span>
+  );
+}
+
+/** A situação de uma oferta num destino, em palavras. */
+export const SITUATION_LABELS: Record<OfferSituation, string> = {
+  sent: "No feed",
+  excluded: "Fora",
+  offline: "Indisponível",
+  pending: "Com pendência",
+};
+
+/** Em quais destinos a oferta está (#400), na tela do imóvel. Só o dono vê. */
+export function OfferDestinations({
+  destinations = [],
+}: {
+  destinations?: readonly OfferDestination[] | undefined;
+}): JSX.Element {
+  if (destinations.length === 0) return "";
+  return (
+    <div class="small" data-offer-destinations>
+      <p class="t2">Portais e marketplaces:</p>
+      <ul>
+        {destinations.map((destination) => (
+          <li data-destination={destination.id} data-situation={destination.situation}>
+            <a href={destinationPath(destination.id)} safe>
+              {destination.name}
+            </a>
+            <span safe>{`: ${SITUATION_LABELS[destination.situation].toLowerCase()}`}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Antes de ligar um destino, quantas ofertas vão pelo ponto de partida
+ * (ADR-024 §4), com o link para mudá-lo.
+ */
+export function StartingCount({
+  type,
+  total,
+}: {
+  type: DestinationType;
+  total: number | undefined;
+}): JSX.Element {
+  if (total === undefined) return "";
+  return (
+    <p class="small t2" data-starting-count={type}>
+      <span safe>
+        {`${type === "portal" ? "Um portal novo" : "Um marketplace novo"} começa enviando ${countLabel(type, total)}.`}
+      </span>{" "}
+      <a href="#destinos-novos">Mudar o que entra</a>
+    </p>
   );
 }

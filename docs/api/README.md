@@ -331,7 +331,7 @@ Desde a 2.1, cada foto pode trazer `variants`: versões da mesma foto reduzidas 
 
 ## Seleção por destino
 
-> Decidido no [ADR-024](../adr/adr-024-destinos-de-divulgacao.md) e implementado na #398. Por enquanto, a tela do dono grava a mesma escolha para todas as conexões; a escolha de cada uma vem com a #400.
+> Decidido no [ADR-024](../adr/adr-024-destinos-de-divulgacao.md) e implementado na #398. O dono faz a escolha de cada conexão na tela dela, desde a #400.
 
 O dono do site escolhe as ofertas **de cada conexão**. Duas chaves do mesmo site podem, então, receber listas diferentes. O contrato não muda: os caminhos, os campos, o cursor, os erros e a `version` são os mesmos, e o marketplace não precisa alterar nada.
 

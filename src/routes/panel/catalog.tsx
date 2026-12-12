@@ -18,6 +18,7 @@ import {
   DuplicatePurposeError,
   findOffer,
   findProperty,
+  listPortalOffers,
   listProperties,
   type PropertyWithOffers,
   propertyLocation,
@@ -58,6 +59,7 @@ import {
   formatPriceInput,
   isOfferPurpose,
   isPropertyType,
+  isSharedPurpose,
   normalizeSearchText,
   OFFER_PURPOSE_LABELS,
   type OfferPurpose,
@@ -85,9 +87,12 @@ import {
 } from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
 import type { Role } from "../../db/schema.js";
+import { destinationsOfOffers } from "../../destinations/overview.js";
+import { listConnections } from "../../marketplace/credentials.js";
 import type { MediaStorage } from "../../media/storage.js";
 import { findOwner } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
+import type { PortalKeys } from "../../portals/keys.js";
 import { shortCode } from "../../share/texts.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
@@ -143,6 +148,7 @@ import {
 import { assetUrl } from "../assets.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
+import { connectionLabel } from "./marketplace.js";
 import { ownerRoutes } from "./owner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 import { printRoutes } from "./print.js";
@@ -444,6 +450,8 @@ export interface CatalogOptions {
   baseUrl?: string;
   /** AUTH_SECRET: cifra a chave do link do relatório ao proprietário (#177). */
   secret: string;
+  /** Portais ligados, para dizer ao dono em quais destinos a oferta está (#400). */
+  portals: PortalKeys;
 }
 
 /**
@@ -453,7 +461,7 @@ export interface CatalogOptions {
  */
 export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   app,
-  { db, site, storage, baseUrl = "", secret },
+  { db, site, storage, baseUrl = "", secret, portals },
 ) => {
   const siteName = async () => (await site.identity()).name;
   const defaultState = async () => (await site.identity()).defaultState;
@@ -804,6 +812,32 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const notFound = (reply: FastifyReply) => reply.redirect(`${base}?aviso=nao-encontrado`, 303);
 
   /** Conteúdo da aba: cada uma lê do banco só o que mostra. */
+  /**
+   * Em quais destinos está cada oferta de venda ou aluguel do imóvel (#400).
+   * Os destinos são só do dono: para os outros papéis, nada é consultado.
+   */
+  const destinationsOf = async (role: Role, property: PropertyWithOffers) => {
+    if (role !== "owner") return undefined;
+    const offerIds = property.offers
+      .filter((offer) => isSharedPurpose(offer.purpose))
+      .map((offer) => offer.id);
+    if (offerIds.length === 0) return undefined;
+    const [connections, connected] = await Promise.all([listConnections(db), portals.list(db)]);
+    if (connections.length + connected.length === 0) return undefined;
+    const [identity, published] = await Promise.all([
+      site.identity(),
+      listPortalOffers(db, { offerIds }),
+    ]);
+    const marketplaces = connections.map((connection) => ({
+      id: connection.id,
+      name: connectionLabel(connection),
+    }));
+    return destinationsOfOffers(db, { marketplaces, portals: connected }, offerIds, {
+      published,
+      identity,
+    });
+  };
+
   const tabContent: Record<
     PropertyTab,
     (
@@ -814,9 +848,18 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     ) => Promise<JSX.Element>
   > = {
     resumo: async (property, shell) => {
-      const [photos, team] = await Promise.all([listPhotos(db, property.id), listTeam(db)]);
+      const [photos, team, destinations] = await Promise.all([
+        listPhotos(db, property.id),
+        listTeam(db),
+        destinationsOf(shell.role, property),
+      ]);
       return (
-        <SummaryTab property={property} photoCount={photos.length} csrf={shell.csrf}>
+        <SummaryTab
+          property={property}
+          photoCount={photos.length}
+          csrf={shell.csrf}
+          destinations={destinations}
+        >
           <ResponsibleSection property={property} team={team} role={shell.role} csrf={shell.csrf} />
         </SummaryTab>
       );
@@ -825,8 +868,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     preco: async (property, shell, state) => {
       const purpose = state.purpose ?? property.offers[0]?.purpose ?? "sale";
       const offer = property.offers.find((item) => item.purpose === purpose);
+      const destinations = await destinationsOf(shell.role, property);
       return (
         <OfferTab
+          destinations={offer ? destinations?.get(offer.id) : undefined}
           property={property}
           purpose={purpose}
           values={state.form?.values ?? (offer ? offerValues(offer) : {})}

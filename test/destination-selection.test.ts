@@ -50,14 +50,14 @@ import { DATA_ENTRY, EXPORT_FORMAT, MANIFEST_ENTRY } from "../src/portability/fo
 import { importArchive } from "../src/portability/import.js";
 import { writeZip, ZipReader } from "../src/portability/zip.js";
 import { createPortalKeys, type Portal } from "../src/portals/keys.js";
-import { saveSharing } from "../src/routes/panel/sharing.js";
+import { saveDestinationChoice, saveStartingPoint } from "../src/routes/panel/sharing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { type SeededUsers, seedUsers } from "./auth-helpers.js";
 import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
 
 /**
  * Seleção de ofertas por destino (ADR-024, #398): migração, feeds, conexão,
- * reconexão, avisos e as telas atuais, que escolhem por tipo.
+ * reconexão, avisos, a escolha de cada destino e o ponto de partida (#400).
  */
 
 const MARKETPLACE = "https://marketplace.exemplo.test";
@@ -211,7 +211,7 @@ async function xmlIds({ id }: { id: string }): Promise<string[]> {
   return [...response.body.matchAll(/<ListingID>([^<]+)<\/ListingID>/g)].map((m) => m[1] ?? "");
 }
 
-/** Escolha só num destino, como a tela de cada um vai gravar (#400). */
+/** Escolha só num destino, como a tela de cada um grava (#400). */
 const choose = (destinationId: string, offerId: string, shared: boolean, changedAt = new Date()) =>
   db
     .insert(destinationOffers)
@@ -267,8 +267,8 @@ describe("destino novo", () => {
   it("começa pelo ponto de partida do tipo: o que o dono tirou antes não aparece", async () => {
     const [a, b] = [await listing("Apartamento A"), await listing("Apartamento B")];
     // Sem destino nenhum, a escolha só muda o ponto de partida.
-    await saveSharing(db, "shareOnMarketplace", [a.offerId, b.offerId], [b.offerId]);
-    await saveSharing(db, "shareOnPortals", [a.offerId, b.offerId], [a.offerId]);
+    await saveStartingPoint(db, "marketplace", [a.offerId, b.offerId], [b.offerId]);
+    await saveStartingPoint(db, "portal", [a.offerId, b.offerId], [a.offerId]);
     expect(await db.select().from(destinationOffers)).toEqual([]);
 
     expect(await feedIds((await marketplace(MARKETPLACE)).key)).toEqual([b.offerId]);
@@ -276,23 +276,21 @@ describe("destino novo", () => {
     expect(await xmlIds(await portal("Portal Um"))).toEqual([a.propertyId]);
   });
 
-  it("a escolha salva enquanto o destino nasce vale para ele, sem deadlock entre os tipos", async () => {
+  it("ligar destinos e escolher ao mesmo tempo, nos dois tipos, não dá deadlock", async () => {
     const { offerId } = await listing("Apartamento A");
+    const first = await manual();
+    const site = await portal("Portal Um");
     for (let round = 0; round < 8; round += 1) {
-      await db.update(offers).set({ shareOnMarketplace: true, shareOnPortals: true });
-      const [connection, site] = await Promise.all([
+      const shared = round % 2 === 1;
+      const [connection, added] = await Promise.all([
         manual(),
-        portal("Portal Um"),
-        saveSharing(db, "shareOnMarketplace", [offerId], []),
-        saveSharing(db, "shareOnPortals", [offerId], []),
+        portal("Portal Dois"),
+        saveDestinationChoice(db, first.id, [{ shared, offerIds: [offerId] }]),
+        saveDestinationChoice(db, site.id, [{ shared, offerIds: [offerId] }]),
       ]);
-      expect(await rowsOf(connection.id)).toContainEqual(
-        expect.objectContaining({ offerId, shared: false }),
-      );
-      expect(await rowsOf(site.id)).toContainEqual(
-        expect.objectContaining({ offerId, shared: false }),
-      );
-      await Promise.all([revokeConnection(db, connection.id), portals.disable(db, site.id)]);
+      expect(await feedIds(first.key)).toEqual(shared ? [offerId] : []);
+      expect(await xmlIds(site)).toHaveLength(shared ? 1 : 0);
+      await Promise.all([revokeConnection(db, connection.id), portals.disable(db, added.id)]);
     }
   });
 });
@@ -440,7 +438,7 @@ describe("aviso de mudança por conexão", () => {
     await choose(second.id, a.offerId, false, new Date(Date.now() - MINUTE));
     await pause();
 
-    await saveSharing(db, "shareOnMarketplace", [a.offerId], []);
+    await saveDestinationChoice(db, first.id, [{ shared: false, offerIds: [a.offerId] }]);
     const due = async (id: string) =>
       (
         await db
@@ -456,14 +454,14 @@ describe("aviso de mudança por conexão", () => {
 
     const before = await rowsOf(first.id);
     await pause();
-    await saveSharing(db, "shareOnMarketplace", [a.offerId], []);
+    await saveDestinationChoice(db, first.id, [{ shared: false, offerIds: [a.offerId] }]);
     expect(await rowsOf(first.id)).toEqual(before);
     expect(await dispatch()).toEqual([]);
   });
 
   it("a seleção copiada ao conectar ou recuperada ao reconectar não gera aviso", async () => {
     const a = await listing("Apartamento A");
-    await saveSharing(db, "shareOnMarketplace", [a.offerId], []);
+    await saveStartingPoint(db, "marketplace", [a.offerId], []);
     for (let round = 0; round < 2; round += 1) {
       const { id } = await marketplace(MARKETPLACE, { notify: true });
       expect(await rowsOf(id)).toHaveLength(1);
@@ -478,37 +476,63 @@ describe("aviso de mudança por conexão", () => {
   });
 });
 
-describe("telas atuais: uma escolha por tipo", () => {
-  it("vale para todos os destinos do tipo, para a seleção guardada e para os novos", async () => {
-    const [a, b] = [await listing("Apartamento A"), await listing("Apartamento B")];
+describe("escolha de cada destino e ponto de partida (#400)", () => {
+  const choiceOf = (id: string, offerIds: string[], shared: boolean) =>
+    saveDestinationChoice(db, id, [{ shared, offerIds }]);
+
+  it("a escolha de um destino não muda os outros do tipo nem o ponto de partida", async () => {
+    const a = await listing("Apartamento A");
     const first = await marketplace(MARKETPLACE);
-    const other = await manual();
+    const second = await marketplace(VITRINE);
+    const one = await portal("Portal Um");
+    const two = await portal("Portal Dois");
+
+    expect(await choiceOf(first.id, [a.offerId], false)).toBe(true);
+    expect(await choiceOf(one.id, [a.offerId], false)).toBe(true);
+    expect(await feedIds(first.key)).toEqual([]);
+    expect(await feedIds(second.key)).toEqual([a.offerId]);
+    expect(await xmlIds(one)).toEqual([]);
+    expect(await xmlIds(two)).toEqual([a.propertyId]);
+    const [offer] = await db.select().from(offers).where(eq(offers.id, a.offerId));
+    expect([offer?.shareOnMarketplace, offer?.shareOnPortals]).toEqual([true, true]);
+    expect(await feedIds((await manual()).key)).toEqual([a.offerId]);
+  });
+
+  it("o ponto de partida só vale para os destinos novos", async () => {
+    const a = await listing("Apartamento A");
+    const active = await marketplace(MARKETPLACE);
     const site = await portal("Portal Um");
     const off = await marketplace(VITRINE);
-    await choose(off.id, b.offerId, false);
     await revokeConnection(db, off.id);
 
-    await saveSharing(db, "shareOnMarketplace", [a.offerId, b.offerId], [b.offerId]);
-    expect(await feedIds(first.key)).toEqual([b.offerId]);
-    expect(await feedIds(other.key)).toEqual([b.offerId]);
-    expect(await feedIds((await marketplace(VITRINE)).key)).toEqual([b.offerId]);
-    expect(await xmlIds(site)).toHaveLength(2);
-
-    await saveSharing(db, "shareOnPortals", [a.offerId, b.offerId], [a.offerId]);
+    await saveStartingPoint(db, "marketplace", [a.offerId], []);
+    await saveStartingPoint(db, "portal", [a.offerId], []);
+    expect(await feedIds(active.key)).toEqual([a.offerId]);
     expect(await xmlIds(site)).toEqual([a.propertyId]);
-    expect(await feedIds(first.key)).toEqual([b.offerId]);
-
-    await saveSharing(db, "shareOnMarketplace", [a.offerId], [a.offerId]);
-    expect(await feedIds(first.key)).toEqual(sorted(a.offerId, b.offerId));
+    // A reconexão recupera a seleção guardada, e não o ponto de partida novo.
+    expect(await feedIds((await marketplace(VITRINE)).key)).toEqual([a.offerId]);
+    expect(await feedIds((await manual()).key)).toEqual([]);
+    expect(await xmlIds(await portal("Portal Dois"))).toEqual([]);
   });
 
   it("uma oferta apagada com a tela aberta não impede salvar as outras", async () => {
     const [a, b] = [await listing("Apartamento A"), await listing("Apartamento B")];
     const connection = await manual();
     await db.delete(properties).where(eq(properties.id, a.propertyId));
-    await saveSharing(db, "shareOnMarketplace", [a.offerId, b.offerId], []);
+    await choiceOf(connection.id, [a.offerId, b.offerId], false);
     expect(await feedIds(connection.key)).toEqual([]);
     expect(await rowsOf(connection.id)).toHaveLength(1);
+  });
+
+  it("destino desligado com a tela aberta: nada é gravado", async () => {
+    const a = await listing("Apartamento A");
+    const connection = await marketplace(MARKETPLACE);
+    const site = await portal("Portal Um");
+    await revokeConnection(db, connection.id);
+    await portals.disable(db, site.id);
+    expect(await choiceOf(connection.id, [a.offerId], false)).toBe(false);
+    expect(await choiceOf(site.id, [a.offerId], false)).toBe(false);
+    expect(await db.select().from(destinationOffers)).toEqual([]);
   });
 });
 
@@ -567,8 +591,8 @@ describe("exportação e importação: só o ponto de partida (#399)", () => {
       await listing("Apartamento C"),
     ];
     const all = [a.offerId, b.offerId, c.offerId];
-    await saveSharing(db, "shareOnMarketplace", all, [b.offerId, c.offerId]);
-    await saveSharing(db, "shareOnPortals", all, [a.offerId, c.offerId]);
+    await saveStartingPoint(db, "marketplace", all, [b.offerId, c.offerId]);
+    await saveStartingPoint(db, "portal", all, [a.offerId, c.offerId]);
     return { a, b, c };
   }
 

@@ -3,6 +3,8 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import { listPortalOffers, listProperties } from "../../catalog/catalog.js";
 import { listDestinations } from "../../destinations/overview.js";
+import type { DestinationType } from "../../destinations/selection.js";
+import { countSent } from "../../destinations/situation.js";
 import { listConnections } from "../../marketplace/credentials.js";
 import {
   listEndedConnections,
@@ -11,13 +13,21 @@ import {
   statusFetcher,
 } from "../../marketplace/status.js";
 import { safeFetchJson } from "../../net/safe-fetch.js";
-import { offerIssues, siteIssues } from "../../portals/vrsync.js";
-import { Notice, type NoticeMessage, noticeFor, Section } from "../../views/forms.js";
+import { siteIssues } from "../../portals/vrsync.js";
+import type { SiteIdentity } from "../../site/settings.js";
+import { Notice, type NoticeMessage, noticeFor, Section, warn } from "../../views/forms.js";
+import { Icon } from "../../views/icons.js";
+import { OfferChoiceForm } from "../../views/offer-choice.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
-import { propertyTabUrl } from "../../views/property-tabs.js";
-import { SharingForm, sharingRows } from "../../views/sharing.js";
+import { offlineLabel } from "../../views/sharing.js";
 import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
+import {
+  destinationOfferRoutes,
+  portalIssuesOf,
+  type SharedOfferRow,
+  sharedOfferRows,
+} from "./destination-offers.js";
 import { COPY_SCRIPT } from "./google.js";
 import {
   connectionLabel,
@@ -29,7 +39,6 @@ import {
   marketplacePanelRoutes,
 } from "./marketplace.js";
 import {
-  ISSUE_TABS,
   PORTAL_NOTICES,
   PORTAL_SHARING_PATH,
   type PortalPanelOptions,
@@ -62,7 +71,11 @@ export type RenderDestinations = (
 
 export type DestinationPanelOptions = MarketplacePanelOptions & PortalPanelOptions;
 
-const NOTICES = { ...MARKETPLACE_NOTICES, ...PORTAL_NOTICES };
+const NOTICES = {
+  ...MARKETPLACE_NOTICES,
+  ...PORTAL_NOTICES,
+  "destino-desligado": warn("Esse destino já não está ligado."),
+};
 
 const Query = Type.Object(
   {
@@ -73,11 +86,76 @@ const Query = Type.Object(
 );
 
 /**
+ * "Ofertas para destinos novos" (ADR-024 §4): o ponto de partida de cada tipo,
+ * que o dono vê e muda com ou sem destinos ligados.
+ */
+function NewDestinations({
+  rows,
+  identity,
+  csrf,
+}: {
+  rows: SharedOfferRow[];
+  identity: SiteIdentity;
+  csrf: string;
+}): JSX.Element {
+  if (rows.length === 0) return "";
+  const lists = [
+    {
+      type: "marketplace",
+      title: "Marketplaces novos",
+      mark: "shareOnMarketplace",
+      action: MARKETPLACE_SHARING_PATH,
+      submitLabel: "Salvar para os marketplaces novos",
+    },
+    {
+      type: "portal",
+      title: "Portais novos",
+      mark: "shareOnPortals",
+      action: PORTAL_SHARING_PATH,
+      submitLabel: "Salvar para os portais novos",
+    },
+  ] as const;
+  return (
+    <Section title="Ofertas para destinos novos" id="destinos-novos">
+      <p class="small t2">
+        O que entra no que você conectar daqui em diante. Mudar aqui não altera os marketplaces e
+        portais já ligados: cada um tem a própria escolha.
+      </p>
+      {lists.map(({ type, title, mark, action, submitLabel }) => {
+        const marked = rows.filter((row) => row.offer[mark]).length;
+        return (
+          <details class="share-group" data-starting-point={type}>
+            <summary>
+              <span>{title}</span>
+              <span class="n num" safe>{`${marked} de ${rows.length}`}</span>
+              <Icon name="chevron-down" size={18} />
+            </summary>
+            <OfferChoiceForm
+              action={action}
+              csrf={csrf}
+              submitLabel={submitLabel}
+              rows={rows.map((row) => ({
+                id: row.offer.id,
+                title: row.title,
+                purpose: row.offer.purpose,
+                checked: row.offer[mark],
+                status: offlineLabel(row.offer),
+                issues: type === "portal" ? portalIssuesOf(row, identity) : [],
+              }))}
+            />
+          </details>
+        );
+      })}
+    </Section>
+  );
+}
+
+/**
  * Tela "Portais e marketplaces" (/painel/destinos; ADR-024, #321), só do dono:
- * todos os destinos, com o estado, a última leitura e a quantidade enviada, e a
- * escolha das ofertas por tipo de destino, até cada destino ter a própria tela
- * (#400). As ações ficam em /painel/marketplace e /painel/portais. O site
- * funciona completo sem nenhum destino.
+ * todos os destinos, com o estado, a última leitura e a quantidade enviada, e o
+ * ponto de partida dos destinos novos. A escolha de cada destino fica na tela
+ * dele (/painel/destinos/:id, #400). As ações ficam em /painel/marketplace e
+ * /painel/portais. O site funciona completo sem nenhum destino.
  */
 export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelOptions> = async (
   app,
@@ -118,24 +196,20 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
         )
       ).map((destination) => [destination.id, destination]),
     );
-    const issues = new Map(
-      published.map((offer) => [
-        offer.id,
-        offerIssues(offer).map((issue) => ({
-          message: issue.message,
-          href: propertyTabUrl(offer.propertyId, ISSUE_TABS[issue.code]),
-        })),
-      ]),
-    );
+    const shared = sharedOfferRows(properties, published);
+    /** As ofertas do ponto de partida do tipo que estão no site. */
+    const startingOffers = (mark: "shareOnMarketplace" | "shareOnPortals") =>
+      shared.flatMap((row) => (row.offer[mark] ? (row.published ?? []) : []));
+    const startingCount = (type: DestinationType) =>
+      shared.length === 0
+        ? undefined
+        : countSent(
+            type,
+            startingOffers(type === "portal" ? "shareOnPortals" : "shareOnMarketplace"),
+            identity,
+            baseUrl,
+          );
     const shell = panelShell(request, reply, identity.name);
-    const marketplaceForm = (
-      <SharingForm
-        action={MARKETPLACE_SHARING_PATH}
-        csrf={shell.csrf}
-        rows={sharingRows(properties, "shareOnMarketplace")}
-        submitLabel="Salvar escolha dos marketplaces"
-      />
-    );
     return await (
       <PanelPage
         shell={shell}
@@ -164,6 +238,7 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
           nameError={state.nameError}
           address={state.address}
           addressError={state.addressError}
+          starting={startingCount("marketplace")}
         />
         <PortalSection
           portals={connected}
@@ -172,38 +247,9 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
           csrf={shell.csrf}
           name={state.portalName}
           nameError={state.portalNameError}
+          starting={startingCount("portal")}
         />
-        {connections.length > 0 ? (
-          <Section title="Ofertas nos marketplaces" id="ofertas-marketplaces">
-            <p class="small t2">A escolha vale para todos os marketplaces.</p>
-            {marketplaceForm}
-          </Section>
-        ) : properties.some((property) => property.offers.length > 0) ? (
-          <Section title="Ofertas nos marketplaces" id="ofertas-marketplaces">
-            <p class="small t2">
-              Ao conectar, o marketplace recebe as ofertas marcadas que estiverem no site.
-            </p>
-            <details data-choose-before>
-              <summary class="small">Escolher antes de conectar</summary>
-              {marketplaceForm}
-            </details>
-          </Section>
-        ) : (
-          ""
-        )}
-        {connected.length > 0 ? (
-          <Section title="Ofertas nos portais" id="ofertas-portais">
-            <p class="small t2">A escolha vale para todos os portais.</p>
-            <SharingForm
-              action={PORTAL_SHARING_PATH}
-              csrf={shell.csrf}
-              rows={sharingRows(properties, "shareOnPortals", issues)}
-              submitLabel="Salvar escolha dos portais"
-            />
-          </Section>
-        ) : (
-          ""
-        )}
+        <NewDestinations rows={shared} identity={identity} csrf={shell.csrf} />
       </PanelPage>
     );
   };
@@ -219,6 +265,7 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
     return reply.type("text/html; charset=utf-8").send(await render(request, reply, { notice }));
   });
 
+  await app.register(destinationOfferRoutes, { db, site, portals, baseUrl, prefix: "/destinos" });
   await app.register(marketplacePanelRoutes, { ...options, render, prefix: "/marketplace" });
   await app.register(portalPanelRoutes, { ...options, render, prefix: "/portais" });
 };

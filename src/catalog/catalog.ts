@@ -914,15 +914,18 @@ export interface PortalOffer extends PublicOffer {
 /**
  * Ofertas publicadas e disponíveis para a tela e o feed dos portais (#174).
  * Com `portalId`, só as da seleção daquele portal (o feed); sem ele, todas (a
- * tela mostra as pendências antes de o dono marcar).
+ * tela mostra as pendências antes de o dono marcar), ou só as de `offerIds`.
  */
 export async function listPortalOffers(
   db: Database,
-  { portalId }: { portalId?: string } = {},
+  { portalId, offerIds }: { portalId?: string; offerIds?: string[] } = {},
 ): Promise<PortalOffer[]> {
   // A temporada não vai aos portais (#241): nem ao feed, nem às pendências da tela.
   const list = (
-    await listPublishedOffers(db, portalId ? { selection: { destinationId: portalId } } : {})
+    await listPublishedOffers(db, {
+      ...(portalId ? { selection: { destinationId: portalId } } : {}),
+      ...(offerIds ? { offerIds } : {}),
+    })
   ).filter((offer) => isSharedPurpose(offer.purpose));
   const ids = [...new Set(list.map((offer) => offer.propertyId))];
   if (ids.length === 0) return [];
