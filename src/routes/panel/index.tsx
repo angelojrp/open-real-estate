@@ -495,7 +495,15 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
   await app.register(agentPanelRoutes, { db, site, baseUrl, prefix: "/agentes" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
-  await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
+  await app.register(catalogRoutes, {
+    db,
+    site,
+    storage,
+    baseUrl,
+    secret,
+    portals,
+    prefix: "/imoveis",
+  });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
   await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
   await app.register(installStatsPanelRoutes, {

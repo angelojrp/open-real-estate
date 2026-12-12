@@ -10,7 +10,7 @@ import {
 } from "../../portals/keys.js";
 import type { PortalIssue } from "../../portals/vrsync.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { DestinationState } from "../../views/destination.js";
+import { ChooseOffersLink, DestinationState, StartingCount } from "../../views/destination.js";
 import {
   CsrfField,
   err,
@@ -36,7 +36,7 @@ import type { PropertyTab } from "../../views/property-tabs.js";
 import { panelOf } from "./context.js";
 import type { RenderDestinations } from "./destinations.js";
 import { parseConnectionName } from "./marketplace.js";
-import { SharingBody, saveSharing } from "./sharing.js";
+import { SharingBody, saveStartingPoint } from "./sharing.js";
 
 /** Parte dos portais na tela Portais e marketplaces (#321): o caminho das ações. */
 const PORTALS_PANEL_PATH = "/painel/portais";
@@ -48,7 +48,7 @@ const disablePath = (id: string) => `${PORTALS_PANEL_PATH}/${id}/desligar`;
 
 const disableConfirmation = (portal: Portal): Confirmation => ({
   title: `Desligar o envio para ${portal.name}?`,
-  text: "O endereço deste portal deixa de funcionar na hora, e ele para de receber as ofertas deste site. Os outros portais continuam. Você pode adicioná-lo de novo depois, com outro endereço.",
+  text: "O endereço deste portal deixa de funcionar na hora, e ele para de receber as ofertas deste site. A escolha de ofertas dele é apagada. Os outros portais continuam. Você pode adicioná-lo de novo depois, com outro endereço.",
   confirmLabel: "Desligar",
   icon: "x-circle",
 });
@@ -66,7 +66,9 @@ export const PORTAL_NOTICES: Record<string, NoticeMessage> = {
   ),
   desligado: ok("Portal desligado. O endereço dele deixou de funcionar, e os outros continuam."),
   "nao-ligado": warn("Esse portal já estava desligado."),
-  "salva-portais": ok("Escolha salva. Os portais recebem a mudança na próxima leitura."),
+  "salva-portais": ok(
+    "Escolha salva. Ela vale para os portais que você adicionar daqui em diante.",
+  ),
 };
 
 const CsrfBody = Type.Object(
@@ -165,6 +167,7 @@ function PortalItem({
           </form>
         </details>
         <span class="row">
+          <ChooseOffersLink id={portal.id} name={portal.name} />
           <a
             class="btn btn-secondary btn-sm"
             href={keyPath(portal.id)}
@@ -191,14 +194,17 @@ function AddForm({
   csrf,
   name = "",
   error,
+  starting,
 }: {
   csrf: string;
   name?: string | undefined;
   error?: string | undefined;
+  starting?: number | undefined;
 }): JSX.Element {
   return (
     <form method="post" action={ADD_PATH} class="stack" data-add-portal>
       <CsrfField token={csrf} />
+      <StartingCount type="portal" total={starting} />
       <div class="field">
         <label class="label" for="nome-portal">
           Nome do portal
@@ -236,6 +242,7 @@ export function PortalSection({
   csrf,
   name,
   nameError,
+  starting,
 }: {
   portals: readonly Portal[];
   destinations: ReadonlyMap<string, Destination>;
@@ -244,6 +251,8 @@ export function PortalSection({
   csrf: string;
   name?: string | undefined;
   nameError?: string | undefined;
+  /** Quantos anúncios um portal novo leva (ponto de partida); undefined sem ofertas. */
+  starting?: number | undefined;
 }): JSX.Element {
   return (
     <Section title="Portais" id="portais">
@@ -280,7 +289,7 @@ export function PortalSection({
               <span>{LIMIT_REACHED}</span>
             </div>
           ) : (
-            <AddForm csrf={csrf} name={name} error={nameError} />
+            <AddForm csrf={csrf} name={name} error={nameError} starting={starting} />
           )}
         </>
       ) : (
@@ -292,7 +301,7 @@ export function PortalSection({
             <li>Cole o endereço na área de integração do portal.</li>
             <li>O portal passa a ler seus anúncios e a atualizar sozinho.</li>
           </ol>
-          <AddForm csrf={csrf} name={name} error={nameError} />
+          <AddForm csrf={csrf} name={name} error={nameError} starting={starting} />
         </>
       )}
     </Section>
@@ -403,7 +412,7 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<
 
   app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
     const { oferta, enviar = [] } = request.body;
-    await saveSharing(db, "shareOnPortals", oferta, enviar);
+    await saveStartingPoint(db, "portal", oferta, enviar);
     return reply.redirect(back("salva-portais"), 303);
   });
 };

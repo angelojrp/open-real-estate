@@ -147,7 +147,14 @@ describe("feed VRSync para os portais", async () => {
     return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
   }
 
-  /** Salva a escolha das ofertas: as mostradas na tela e, delas, as marcadas. */
+  /** Id do único portal ligado. */
+  async function portalId(): Promise<string> {
+    const [row] = await db.select().from(portalFeedKeys);
+    if (!row) throw new Error("sem portal");
+    return row.id;
+  }
+
+  /** Salva a escolha do portal na tela dele: as mostradas e, delas, as marcadas. */
   async function share(jar: CookieJar, shown: string[], marked: string[]) {
     const csrf = await csrfToken(app, jar, "/painel/seguranca");
     const form: [string, string][] = [
@@ -155,14 +162,20 @@ describe("feed VRSync para os portais", async () => {
       ...shown.map((id): [string, string] => ["oferta", id]),
       ...marked.map((id): [string, string] => ["enviar", id]),
     ];
-    return browse(app, jar, { method: "POST", url: "/painel/portais/ofertas", form });
+    const url = `/painel/destinos/${await portalId()}/ofertas`;
+    return browse(app, jar, { method: "POST", url, form });
   }
 
-  /** Ofertas de um grupo da tela (missing, ready, offline ou removed). */
-  function groupOf(body: string, group: string): string[] {
-    const section = body.split('id="ofertas-portais"')[1]?.split("</section>")[0] ?? "";
-    const block = section.split(`data-group="${group}"`)[1]?.split("</details>")[0] ?? "";
-    return [...block.matchAll(/data-offer="([^"]+)"/g)].map((match) => match[1] ?? "").sort();
+  /** A tela do portal, com o filtro pedido. */
+  const screen = async (situacao?: string) =>
+    browse(app, owner, {
+      url: `/painel/destinos/${await portalId()}${situacao ? `?situacao=${situacao}` : ""}`,
+    });
+
+  /** Ofertas que a tela do portal lista no filtro. */
+  async function filtered(situacao: string): Promise<string[]> {
+    const { body } = await screen(situacao);
+    return [...body.matchAll(/data-offer="([^"]+)"/g)].map((match) => match[1] ?? "").sort();
   }
 
   /** Adiciona um portal pela tela e devolve o id e o endereço mostrado. */
@@ -279,8 +292,8 @@ describe("feed VRSync para os portais", async () => {
       expect(page.body).toContain('id="portais"');
       expect(page.body).toContain("Como ligar");
       expect(page.body).toContain("Adicionar portal");
-      // Desligado, a tela não fala das ofertas (#274).
-      expect(page.body).not.toContain('id="ofertas-portais"');
+      // Antes de ligar, a tela diz o que um portal novo levaria (ADR-024 §4).
+      expect(page.body).toContain("Um portal novo começa enviando 1 anúncio.");
       expect((await app.inject({ url: PORTAL_FEED_PATH })).statusCode).toBe(404);
       expect(
         (await app.inject({ url: `${PORTAL_FEED_PATH}?chave=${"A".repeat(43)}` })).statusCode,
@@ -586,6 +599,8 @@ describe("feed VRSync para os portais", async () => {
           expect((await post(jar, path)).statusCode, action).toBe(403);
         }
         expect((await share(jar, [saleId], [])).statusCode).toBe(403);
+        const screenUrl = `/painel/destinos/${portal.id}`;
+        expect((await browse(app, jar, { url: screenUrl })).statusCode).toBe(403);
       }
       expect(await db.select().from(portalFeedKeys)).toHaveLength(1);
       expect((await read(portal.url)).statusCode).toBe(200);
@@ -784,17 +799,15 @@ describe("feed VRSync para os portais", async () => {
       let xml = (await read(url)).body;
       expect(xml).toContain("<TransactionType>For Rent</TransactionType>");
       expect(xml).not.toContain("<ListPrice");
-      let page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(groupOf(page.body, "offline")).toEqual([saleId]);
-      expect(page.body).toContain("Venda · Indisponível");
+      expect(await filtered("indisponivel")).toEqual([saleId]);
+      expect((await screen()).body).toContain("Venda · Indisponível");
 
       const response = await share(owner, [rentId ?? ""], []);
-      expect(response.headers.location).toBe("/painel/destinos?aviso=salva-portais");
+      expect(response.headers.location).toBe(`/painel/destinos/${await portalId()}?aviso=salva`);
       xml = (await read(url)).body;
       expect(xml).not.toContain("<Listing>");
       expect(await schemaErrors(xml)).toEqual([]);
-      page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(groupOf(page.body, "removed")).toEqual([rentId]);
+      expect(await filtered("fora")).toEqual([rentId]);
 
       await share(owner, [rentId ?? ""], [rentId ?? ""]);
       await setOfferAvailability(db, id, saleId, true);
@@ -802,8 +815,7 @@ describe("feed VRSync para os portais", async () => {
       await withdrawOffer(db, id, saleId);
       xml = (await read(url)).body;
       expect(xml).toContain("<TransactionType>For Rent</TransactionType>");
-      page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(page.body).toContain("Retirada do site");
+      expect((await screen()).body).toContain("Retirada do site");
     });
 
     it("a oferta de temporada publicada não muda o feed nem aparece na tela (#241)", async () => {
@@ -831,9 +843,10 @@ describe("feed VRSync para os portais", async () => {
       expect(withoutDate(after)).toBe(withoutDate(before));
       expect(after).not.toContain('period="Daily"');
       expect(await schemaErrors(after)).toEqual([]);
-      const page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(page.body).not.toContain(`data-offer="${seasonalId}"`);
-      expect(groupOf(page.body, "ready")).toEqual([saleId, rentId].sort());
+      expect((await screen()).body).not.toContain(`data-offer="${seasonalId}"`);
+      const main = await browse(app, owner, { url: "/painel/destinos" });
+      expect(main.body).not.toContain(`data-offer="${seasonalId}"`);
+      expect(await filtered("no-feed")).toEqual([saleId, rentId].sort());
     });
 
     it("oferta sem os campos exigidos mostra a pendência e não entra", async () => {
@@ -848,8 +861,8 @@ describe("feed VRSync para os portais", async () => {
       expect(xml).not.toContain("<Listing>");
       expect(await schemaErrors(xml)).toEqual([]);
 
-      const page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(page.body).toContain("Falta algo");
+      const page = await screen();
+      expect(page.body).toContain("Com pendência (3)");
       expect(page.body).toContain("Falta o CEP");
       expect(page.body).toContain("Título com 10 a 100 caracteres (tem 4)");
       expect(page.body).toContain("Descrição com 50 a 3.000 caracteres (tem 6)");
@@ -861,8 +874,8 @@ describe("feed VRSync para os portais", async () => {
       expect(page.body).toContain(`href="/painel/imoveis/${hidden.id}/localizacao"`);
       expect(page.body).toContain(`href="/painel/imoveis/${short.id}/dados"`);
       expect(page.body).toContain(`href="/painel/imoveis/${short.id}/fotos"`);
-      expect(groupOf(page.body, "missing")).toHaveLength(3);
-      expect(groupOf(page.body, "ready")).toEqual([]);
+      expect(await filtered("pendencia")).toHaveLength(3);
+      expect(await filtered("no-feed")).toEqual([]);
     });
 
     it("foto PNG ou JPEG grande vai pela variante JPEG; grande demais vira pendência", async () => {
@@ -878,8 +891,7 @@ describe("feed VRSync para os portais", async () => {
       await seedPhotos(id, 1, { format: "webp", width: 8000, height: 6000 });
       xml = (await read(url)).body;
       expect(xml).not.toContain("<Listing>");
-      const page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(page.body).toContain("Uma foto é grande demais");
+      expect((await screen()).body).toContain("Uma foto é grande demais");
     });
 
     it("sem o e-mail do site, nenhuma oferta entra e a tela avisa", async () => {
@@ -888,9 +900,10 @@ describe("feed VRSync para os portais", async () => {
       const url = await enable();
       const xml = (await read(url)).body;
       expect(xml).not.toContain("<Listing>");
-      const page = await browse(app, owner, { url: "/painel/destinos" });
+      const page = await screen();
       expect(page.body).toContain("Falta o e-mail do site");
       expect(page.body).toContain("Informar o e-mail");
+      expect(page.body).toContain("Indo agora: <b>0 anúncios</b>");
     });
 
     it("oferta nova vai para os portais por padrão", async () => {
@@ -898,8 +911,7 @@ describe("feed VRSync para os portais", async () => {
       await enable();
       const [row] = await db.select().from(offers).where(eq(offers.id, saleId));
       expect(row?.shareOnPortals).toBe(true);
-      const page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(groupOf(page.body, "ready")).toEqual([saleId]);
+      expect(await filtered("no-feed")).toEqual([saleId]);
     });
 
     it("salva várias de uma vez e só muda as que estavam na tela", async () => {
@@ -908,13 +920,11 @@ describe("feed VRSync para os portais", async () => {
       const later = await seedListing();
       await enable();
       await share(owner, [first.saleId, second.saleId], [later.saleId]);
-      const page = await browse(app, owner, { url: "/painel/destinos" });
-      expect(groupOf(page.body, "removed")).toEqual([first.saleId, second.saleId].sort());
-      expect(groupOf(page.body, "ready")).toEqual([later.saleId]);
+      expect(await filtered("fora")).toEqual([first.saleId, second.saleId].sort());
+      expect(await filtered("no-feed")).toEqual([later.saleId]);
       // Oferta fora da tela não volta só por vir marcada.
       await share(owner, [first.saleId], [first.saleId, second.saleId]);
-      const after = await browse(app, owner, { url: "/painel/destinos" });
-      expect(groupOf(after.body, "removed")).toEqual([second.saleId]);
+      expect(await filtered("fora")).toEqual([second.saleId]);
     });
   });
 

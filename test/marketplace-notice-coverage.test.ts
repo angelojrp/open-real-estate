@@ -38,6 +38,7 @@ import {
   activateConnectionKey,
   endConnectionByMarketplace,
   generateToken,
+  listConnections,
   revokeConnection,
 } from "../src/marketplace/credentials.js";
 import { loadFeedLookup } from "../src/marketplace/feed.js";
@@ -58,7 +59,11 @@ import { createStorage } from "../src/media/storage.js";
 import { exportEntries } from "../src/portability/export.js";
 import { importArchive } from "../src/portability/import.js";
 import { writeZip } from "../src/portability/zip.js";
-import { saveSharing } from "../src/routes/panel/sharing.js";
+import {
+  saveAgentSharing,
+  saveDestinationChoice,
+  saveStartingPoint,
+} from "../src/routes/panel/sharing.js";
 import {
   loadSiteIdentity,
   parseSiteProfile,
@@ -255,14 +260,19 @@ describe("avisos explícitos (#375)", () => {
     expect(await db.select().from(feedOfferChanges)).toEqual([]);
   });
 
-  it("desmarcar e marcar a divulgação no marketplace avisa o id; outros canais não", async () => {
+  it("desmarcar e marcar na tela do marketplace avisa o id; ponto de partida e agentes não", async () => {
     const { offerId } = await publishedListing();
     const id = await connect();
+    const choose = (shared: boolean) =>
+      saveDestinationChoice(db, id, [{ shared, offerIds: [offerId] }]);
 
-    await saveSharing(db, "shareOnPortals", [offerId], []);
+    await saveStartingPoint(db, "portal", [offerId], []);
+    await saveStartingPoint(db, "marketplace", [offerId], []);
+    await saveAgentSharing(db, [offerId], []);
     expect((await connection(id)).noticeDueAt).toBeNull();
+    expect(await lookup(id, offerId)).toHaveLength(1);
 
-    await saveSharing(db, "shareOnMarketplace", [offerId], []);
+    await choose(false);
     // A escolha é da conexão (#398): não passa pelo registro que vale para todas.
     expect(await db.select().from(feedOfferChanges)).toEqual([]);
     expect(await dispatchLater()).toEqual(["delivered"]);
@@ -271,10 +281,10 @@ describe("avisos explícitos (#375)", () => {
 
     // Gravar a mesma escolha de novo não muda nada.
     await pause();
-    await saveSharing(db, "shareOnMarketplace", [offerId], []);
+    await choose(false);
     expect(await dispatchLater()).toEqual([]);
 
-    await saveSharing(db, "shareOnMarketplace", [offerId], [offerId]);
+    await choose(true);
     expect(await dispatchLater()).toEqual(["delivered"]);
     expect(offerIdsOf(sent.at(-1)?.notice)).toEqual([offerId]);
     expect(await lookup(id, offerId)).toHaveLength(1);
@@ -681,18 +691,27 @@ const REGISTRY: Record<string, Coverage> = {
     callers: [`${P}#addPhotos`, `${P}#replacePhoto`, `${P}#deletePhoto`],
   },
 
-  "src/routes/panel/sharing.ts#saveSharing": {
-    kind: "changes",
-    run: (f) => saveSharing(db, "shareOnMarketplace", [f.offerId], []),
+  "src/routes/panel/sharing.ts#saveAgentSharing": {
+    kind: "invisible",
+    reason: "os agentes de IA não leem o feed do marketplace",
   },
-  [`${S}#chooseForAll`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
-  [`${S}#applyChoice`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
+  [`${S}#setStartingPoint`]: {
+    kind: "invisible",
+    reason: "o ponto de partida não filtra feed: só vale para os destinos novos",
+  },
+  // A escolha na tela de um destino (saveDestinationChoice → chooseFor → applyChoice).
+  [`${S}#applyChoice`]: {
+    kind: "changes",
+    run: async (f) => {
+      const [connected] = await listConnections(db);
+      await saveDestinationChoice(db, connected?.id ?? "", [
+        { shared: false, offerIds: [f.offerId] },
+      ]);
+    },
+  },
   [`${S}#exclude`]: {
     kind: "via",
-    callers: [
-      "src/routes/panel/sharing.ts#saveSharing",
-      "src/portability/import.ts#Importer.properties",
-    ],
+    callers: [`${S}#applyChoice`, "src/portability/import.ts#Importer.properties"],
   },
   [`${S}#recoverSelection`]: {
     kind: "invisible",

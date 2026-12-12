@@ -89,6 +89,8 @@ export interface MarketplaceConnection {
   noticeFailure: string | null;
   /** Há aviso a enviar (pendente ou em nova tentativa). */
   noticePending: boolean;
+  /** Ao desligar, a escolha de ofertas fica guardada para a reconexão (keepsSelection, ADR-024 §5). */
+  keepsSelection: boolean;
 }
 
 const connectionColumns = {
@@ -117,7 +119,7 @@ function toConnection({
   webhookEndpoint,
   noticeDueAt,
   ...row
-}: Omit<MarketplaceConnection, "kind" | "receivesNotice" | "noticePending"> & {
+}: Omit<MarketplaceConnection, "kind" | "receivesNotice" | "noticePending" | "keepsSelection"> & {
   connectedVia: MarketplaceConnectionKind | "redirect";
   webhookEndpoint: string | null;
   noticeDueAt: Date | null;
@@ -128,6 +130,7 @@ function toConnection({
     kind: connectedVia === "redirect" ? "migrated" : connectedVia,
     receivesNotice: Boolean(webhookEndpoint),
     noticePending: Boolean(webhookEndpoint) && noticeDueAt !== null,
+    keepsSelection: keepsSelection({ origin: row.origin, connectedVia }),
   };
 }
 

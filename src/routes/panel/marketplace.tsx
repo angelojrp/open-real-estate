@@ -6,7 +6,6 @@ import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
 import { FEED_V2_PATH } from "../../marketplace/contract.js";
 import {
   createManualConnection,
-  hasActiveConnection,
   listConnections,
   MAX_CONNECTION_NAME_LENGTH,
   type MarketplaceConnection,
@@ -32,7 +31,7 @@ import {
 } from "../../marketplace/status.js";
 import { safeFetchJson } from "../../net/safe-fetch.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { DestinationState } from "../../views/destination.js";
+import { ChooseOffersLink, DestinationState, StartingCount } from "../../views/destination.js";
 import { MARKETPLACE_REDIRECT, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
   CsrfField,
@@ -57,7 +56,7 @@ import {
 } from "../../views/panel.js";
 import { panelOf } from "./context.js";
 import type { RenderDestinations } from "./destinations.js";
-import { SharingBody, saveSharing } from "./sharing.js";
+import { SharingBody, saveStartingPoint } from "./sharing.js";
 
 /**
  * Parte dos marketplaces na tela Portais e marketplaces (#321). O caminho da
@@ -89,9 +88,12 @@ export function connectionLabel(connection: MarketplaceConnection): string {
 
 /** Também na lista de acessos (Usuários). */
 export function disconnectConfirmation(connection: MarketplaceConnection): Confirmation {
+  const choice = connection.keepsSelection
+    ? "A escolha de ofertas dela fica guardada para quando o marketplace for reconectado."
+    : "A escolha de ofertas dela é apagada.";
   return {
     title: `Desligar a conexão com ${connectionLabel(connection)}?`,
-    text: "A chave desta conexão deixa de valer na hora, e o marketplace retira as ofertas deste site na próxima consulta. As outras conexões continuam. Você pode conectar de novo depois.",
+    text: `A chave desta conexão deixa de valer na hora, e o marketplace retira as ofertas deste site na próxima consulta. As outras conexões continuam. ${choice} Você pode conectar de novo depois.`,
     confirmLabel: "Desligar",
     icon: "x-circle",
   };
@@ -113,8 +115,7 @@ export const MARKETPLACE_NOTICES: Record<string, NoticeMessage> = {
   ),
   "sem-status": warn("Esta conexão não informa o status da aprovação."),
   dispensada: ok("Conexão retirada da lista."),
-  salva: ok("Escolha salva. Os marketplaces recebem a mudança na próxima leitura."),
-  "salva-antes": ok("Escolha salva. Ela vale quando você conectar um marketplace."),
+  salva: ok("Escolha salva. Ela vale para os marketplaces que você conectar daqui em diante."),
 };
 
 const NAME_REQUIRED = "Dê um nome à conexão, por exemplo o nome do marketplace.";
@@ -408,6 +409,13 @@ export function ConnectionList({
               <StatusDetail connection={connection} />
               <NoticeDetail connection={connection} now={now} />
               <ReconnectHint connection={connection} csrf={csrf} />
+              {destinations ? (
+                <span class="row">
+                  <ChooseOffersLink id={connection.id} name={connectionLabel(connection)} />
+                </span>
+              ) : (
+                ""
+              )}
               {connection.kind === "oauth" ? (
                 <form method="post" action={verifyPath(connection.id)} class="inline">
                   <CsrfField token={csrf} />
@@ -552,6 +560,7 @@ export function MarketplaceSection({
   nameError,
   address,
   addressError,
+  starting,
 }: {
   connections: readonly MarketplaceConnection[];
   ended: readonly EndedConnection[];
@@ -561,6 +570,8 @@ export function MarketplaceSection({
   nameError?: string | undefined;
   address?: string | undefined;
   addressError?: string | undefined;
+  /** Quantas ofertas um marketplace novo recebe (ponto de partida); undefined sem ofertas. */
+  starting?: number | undefined;
 }): JSX.Element {
   const atLimit = connections.length >= MAX_MARKETPLACE_CONNECTIONS;
   return (
@@ -584,6 +595,7 @@ export function MarketplaceSection({
       ) : (
         ""
       )}
+      <StartingCount type="marketplace" total={starting} />
       {/* No limite, só um marketplace já conectado pode ser reconectado (a chave dele é trocada). */}
       <form method="post" action={MARKETPLACE_START_PATH} class="stack" data-start-form>
         <CsrfField token={csrf} />
@@ -804,8 +816,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<
 
   app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
     const { oferta, enviar = [] } = request.body;
-    await saveSharing(db, "shareOnMarketplace", oferta, enviar);
-    const aviso = (await hasActiveConnection(db)) ? "salva" : "salva-antes";
-    return reply.redirect(back(aviso), 303);
+    await saveStartingPoint(db, "marketplace", oferta, enviar);
+    return reply.redirect(back("salva"), 303);
   });
 };

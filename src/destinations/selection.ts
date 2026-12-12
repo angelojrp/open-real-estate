@@ -351,29 +351,62 @@ async function applyChoice(
   return updated.affectedRows + added > 0;
 }
 
+/** Ofertas marcadas e desmarcadas de uma vez: as que a tela mostrava. */
+export interface OfferChoice {
+  shared: boolean;
+  offerIds: string[];
+}
+
+/** Tipo do destino ligado com o id, ou null: desligado, encerrado ou inexistente. */
+async function connectedType(tx: Transaction, id: string): Promise<DestinationType | null> {
+  const [portal] = await tx
+    .select({ id: portalFeedKeys.id })
+    .from(portalFeedKeys)
+    .where(and(eq(portalFeedKeys.id, id), isNull(portalFeedKeys.revokedAt)));
+  if (portal) return "portal";
+  const [connection] = await tx
+    .select({ id: marketplaceConnections.id })
+    .from(marketplaceConnections)
+    .where(and(eq(marketplaceConnections.id, id), isNull(marketplaceConnections.revokedAt)));
+  return connection ? "marketplace" : null;
+}
+
 /**
- * Escolha das telas atuais, com uma seleção por tipo: grava o ponto de partida
- * e a mesma escolha em todos os destinos do tipo, inclusive na seleção guardada
- * dos marketplaces desligados. Devolve os destinos em que algo mudou. Sai
- * quando a tela de cada destino tiver a própria escolha (#400).
+ * Grava a escolha das ofertas num destino ligado, sem tocar os outros nem o
+ * ponto de partida (ADR-024 §4). Devolve o tipo dele e se algo mudou, ou null,
+ * sem gravar, se o destino já não está ligado.
  */
-export async function chooseForAll(
+export async function chooseFor(
+  tx: Transaction,
+  destinationId: string,
+  choices: readonly OfferChoice[],
+  now: Date,
+): Promise<{ type: DestinationType; changed: boolean } | null> {
+  const type = await connectedType(tx, destinationId);
+  if (!type) return null;
+  let changed = false;
+  for (const { shared, offerIds } of choices) {
+    if (offerIds.length === 0) continue;
+    if (await applyChoice(tx, destinationId, offerIds, shared, now)) changed = true;
+  }
+  return { type, changed };
+}
+
+/**
+ * Grava o ponto de partida: o que entra nos destinos **novos** do tipo. Não
+ * muda nenhum destino que já existe nem a seleção guardada. Sem tocar
+ * updated_at: é uma escolha do dono, não uma mudança do anúncio.
+ */
+export async function setStartingPoint(
   tx: Transaction,
   type: DestinationType,
-  choices: readonly { shared: boolean; offerIds: string[] }[],
-  now: Date,
-): Promise<string[]> {
-  const destinations = await destinationsWithSelection(tx, type);
-  const changed = new Set<string>();
+  choices: readonly OfferChoice[],
+): Promise<void> {
   for (const { shared, offerIds } of choices) {
     if (offerIds.length === 0) continue;
     await tx
       .update(offers)
       .set(type === "marketplace" ? { shareOnMarketplace: shared } : { shareOnPortals: shared })
       .where(inArray(offers.id, offerIds));
-    for (const id of destinations) {
-      if (await applyChoice(tx, id, offerIds, shared, now)) changed.add(id);
-    }
   }
-  return [...changed];
 }
