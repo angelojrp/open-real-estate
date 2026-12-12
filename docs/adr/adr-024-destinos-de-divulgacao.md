@@ -112,7 +112,7 @@ Elas deixam de filtrar os feeds. O padrão continua verdadeiro. Separar por tipo
 
 ### 6. Feed v2 e aviso de mudança por conexão
 
-- **Leitura.** A conferência da chave passa a devolver a conexão dona dela. A leitura por páginas e a busca por ids usam o mesmo filtro, com a seleção **daquela** conexão. Uma oferta fora da seleção se comporta como retirada: não vem na página nem na busca. O contrato, o cursor e as respostas não mudam.
+- **Leitura.** A conferência da chave passa a devolver a conexão dona dela. A leitura por páginas e a busca por ids usam o mesmo filtro, com a seleção **daquela** conexão. Uma oferta fora da seleção se comporta como retirada: não vem na página nem na busca. O contrato, o cursor e as respostas não mudam. O filtro também exige, na mesma consulta, que o destino continue ligado: se ele for desligado no meio da leitura, a resposta sai sem ofertas, e não com as que o dono tirou.
 - **Conteúdo do aviso.** Para cada conexão, `offers.changed` junta:
   - as ofertas alteradas depois da marca d'água dela **e que estão na seleção dela**;
   - as ofertas cuja linha em `destination_offers`, daquela conexão, tem `changed_at` depois da marca d'água, marcadas ou desmarcadas;

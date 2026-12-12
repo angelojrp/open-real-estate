@@ -93,10 +93,30 @@ const unknownToStored = ({ destinationId, revokedAt }: StoredSelection): SQL | u
     sql`not ${hasChoice(destinationId)}`,
   );
 
-/** Condição sobre `offers`: a oferta está na seleção. Soma-se aos outros filtros do feed. */
+/**
+ * O destino continua ligado. Vai na mesma consulta das ofertas: a chave é
+ * conferida antes, e desligar no meio da leitura apaga a seleção. Como par sem
+ * linha vai ao destino, sem esta condição o feed levaria o que o dono tirou.
+ */
+const isConnected = (destinationId: string): SQL =>
+  sql`(exists (select 1 from ${marketplaceConnections} where ${and(
+    eq(marketplaceConnections.id, destinationId),
+    isNull(marketplaceConnections.revokedAt),
+  )}) or exists (select 1 from ${portalFeedKeys} where ${and(
+    eq(portalFeedKeys.id, destinationId),
+    isNull(portalFeedKeys.revokedAt),
+  )}))`;
+
+/**
+ * Condição sobre `offers`: a oferta está na seleção. Soma-se aos outros filtros
+ * do feed. A de um destino desligado não tem oferta nenhuma.
+ */
 export function inSelection(selection: Selection): SQL | undefined {
   if ("startingPoint" in selection) return eq(startingPoint(selection.startingPoint), true);
-  if ("destinationId" in selection) return sql`not ${hasChoice(selection.destinationId, false)}`;
+  if ("destinationId" in selection) {
+    const { destinationId } = selection;
+    return and(isConnected(destinationId), sql`not ${hasChoice(destinationId, false)}`);
+  }
   const { stored } = selection;
   return sql`not (${or(hasChoice(stored.destinationId, false), unknownToStored(stored))})`;
 }

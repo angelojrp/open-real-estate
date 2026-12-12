@@ -518,7 +518,7 @@ export function MarketplaceToken({
         </span>
       </div>
       <p safe>
-        {`Conexão "${name}" criada. No marketplace, escolha conectar um site e informe o endereço das ofertas e esta chave. Ela só permite ler as ofertas marcadas abaixo.`}
+        {`Conexão "${name}" criada. No marketplace, escolha conectar um site e informe o endereço das ofertas e esta chave. Ela só permite ler as ofertas que você escolher para esta conexão.`}
       </p>
       <p class="row" data-copy>
         <input

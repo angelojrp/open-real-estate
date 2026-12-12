@@ -34,6 +34,7 @@ import {
   hashToken,
   revokeConnection,
   revokeConnectionByTokenHash,
+  verifyToken,
 } from "../src/marketplace/credentials.js";
 import { recordOfferChanges } from "../src/marketplace/notice-marks.js";
 import {
@@ -260,6 +261,24 @@ describe("feeds por destino", () => {
     expect(await feedIds(connection.key)).toEqual([a.offerId]);
     expect(await xmlIds(site)).toEqual([a.propertyId]);
     expect(await db.select().from(destinationOffers)).toEqual([]);
+  });
+
+  it("desligado no meio da leitura, o destino não recebe o que o dono tirou", async () => {
+    const { offerId } = await listing("Apartamento A");
+    const connection = await manual();
+    const site = await portal("Portal Um");
+    for (const { id } of [connection, site]) await choose(id, offerId, false);
+    // A chave foi conferida antes de desligar; as ofertas são lidas depois.
+    const key = new URL(site.url).searchParams.get("chave") ?? "";
+    expect(await verifyToken(db, connection.key)).toBe(connection.id);
+    expect(await portals.verify(db, key)).toBe(site.id);
+    await revokeConnection(db, connection.id);
+    await portals.disable(db, site.id);
+
+    for (const { id } of [connection, site]) {
+      expect(await rowsOf(id)).toEqual([]);
+      expect(await listPublishedOffers(db, { selection: { destinationId: id } })).toEqual([]);
+    }
   });
 });
 

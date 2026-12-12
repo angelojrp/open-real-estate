@@ -19,7 +19,7 @@ src/
   catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), imóveis parecidos (similar.ts), fotos (photos.ts), UFs e municípios (places.ts), lista de bairros (neighborhoods.ts) e links de vídeo e tour 360° (media-links.ts) do catálogo, inclusive campos adicionais
   contacts/        dados pessoais de terceiros (ADR-011): vocabulário e formulário (model.ts), consultas, prazo e anonimização (contacts.ts), limpeza (retention.ts), proteção do formulário público (form-guard.ts), token dos links por e-mail (link-token.ts), e-mail de confirmação (confirmation.tsx, notify.ts), tarefas depois da resposta (background.ts) quem recebe o pedido: atribuição e rodízio (distribution.ts), e o pedido do proprietário (#210): vocabulário e formulário (owner-lead.ts), gravação e conversão em imóvel (owner-leads.ts) e e-mail (owner-lead-email.tsx)
   csp.ts           política de conteúdo (CSP) do HTML; a exceção da página do imóvel com vídeo
-  destinations/    destinos de divulgação (ADR-024): seleção de ofertas por marketplace e por portal (selection.ts)
+  destinations/    destinos de divulgação (ADR-024): seleção de ofertas por marketplace e por portal (selection.ts), visão comum (overview.ts), situação e contagem (situation.ts)
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
@@ -567,7 +567,7 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 
 ## 8.5. Feed do marketplace (#27)
 
-Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)). O contrato do feed muda com o [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md): feed v2 paginado, busca por ids e aviso de mudança ([abaixo](#feed-v2-e-aviso-de-mudança-adr-023)). A seleção única de ofertas muda com o [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md), ainda não implementado ([§8.12](#812-destinos-de-divulgação-adr-024)).
+Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)). O contrato do feed muda com o [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md): feed v2 paginado, busca por ids e aviso de mudança ([abaixo](#feed-v2-e-aviso-de-mudança-adr-023)). A seleção única de ofertas deu lugar a uma por conexão, com o [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md) ([§8.12](#812-destinos-de-divulgação-adr-024)).
 
 | Peça | Onde |
 | --- | --- |
@@ -847,7 +847,7 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 ### Faça / não faça
 
 - **Faça:** leia e grave `destination_offers` só por [`src/destinations/selection.ts`](../../src/destinations/selection.ts), e comece toda transação que liga ou desliga um destino ou muda a escolha por `lockDestinations`. Sem a trava, a escolha salva enquanto um destino nasce não chega a ele.
-- **Faça:** filtre cada feed pela seleção do destino dono da chave, com `selection` em `listPublishedOffers`. A página, a busca por ids, o XML e a contagem do consentimento (`selectionForOrigin`) usam o mesmo filtro.
+- **Faça:** filtre cada feed pela seleção do destino dono da chave, com `selection` em `listPublishedOffers`. A página, a busca por ids, o XML e a contagem do consentimento (`selectionForOrigin`) usam o mesmo filtro. Ele exige, na mesma consulta, que o destino continue ligado: a seleção some ao desligar, e uma leitura em andamento levaria o que o dono tirou.
 - **Faça:** grave a seleção inicial na mesma transação que cria o destino (`seedSelection`, ou `recoverSelection` na reconexão da mesma origem). Como par sem linha vai ao destino, esquecer a cópia volta a divulgar o que o dono tirou.
 - **Faça:** quem cria oferta já fora do ponto de partida (hoje, só a importação) chama `excludeImported` na mesma transação, depois de `lockDestinations`: os destinos que já existem, e a seleção guardada, não a conhecem.
 - **Faça:** ao desligar, apague a seleção do portal e da conexão sem origem, e mantenha a do marketplace com origem, em **todos** os caminhos que gravam `revoked_at` (painel, `/oauth/revoke`, status `rejected` ou `ended`, reuso de código).

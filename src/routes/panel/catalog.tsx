@@ -811,7 +811,6 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   const notFound = (reply: FastifyReply) => reply.redirect(`${base}?aviso=nao-encontrado`, 303);
 
-  /** Conteúdo da aba: cada uma lê do banco só o que mostra. */
   /**
    * Em quais destinos está cada oferta de venda ou aluguel do imóvel (#400).
    * Os destinos são só do dono: para os outros papéis, nada é consultado.
@@ -838,6 +837,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     });
   };
 
+  /** Conteúdo da aba: cada uma lê do banco só o que mostra. */
   const tabContent: Record<
     PropertyTab,
     (

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Value } from "typebox/value";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -24,10 +23,18 @@ import {
   offerPriceLabel,
   SHARED_PURPOSES,
 } from "../src/catalog/model.js";
-import { appSettings, feedOfferChanges, offers } from "../src/db/schema.js";
+import {
+  appSettings,
+  feedOfferChanges,
+  marketplaceConnections,
+  offers,
+  portalFeedKeys,
+} from "../src/db/schema.js";
 import { FeedPage } from "../src/marketplace/contract.js";
+import { createManualConnection } from "../src/marketplace/credentials.js";
 import { loadFeedPage } from "../src/marketplace/feed.js";
 import { changedOffersSince } from "../src/marketplace/notices.js";
+import { createPortalKeys } from "../src/portals/keys.js";
 import { loadVrsyncFeed } from "../src/portals/vrsync.js";
 import { whatsappMessage } from "../src/routes/listing.js";
 import { priceRangeText } from "../src/routes/panel/demands.js";
@@ -185,13 +192,19 @@ describe("temporada: regras", () => {
 });
 
 describe("temporada: painel, anúncio, busca e feeds", async () => {
-  const { app, db, mailer } = await createTestApp();
+  const { app, db, config, mailer } = await createTestApp();
+  const resetDestinations = async () => {
+    await db.delete(marketplaceConnections);
+    await db.delete(portalFeedKeys);
+  };
   afterAll(async () => {
+    await resetDestinations();
     await resetCatalogData(db);
     await resetAuthData(db);
     await app.close();
   });
   beforeEach(async () => {
+    await resetDestinations();
     await resetCatalogData(db);
     await resetAuthData(db);
     await db.delete(appSettings);
@@ -220,6 +233,15 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     if (!offer) throw new Error("oferta não criada");
     expect(await publishOffer(db, id, offer.id)).toBe("changed");
     return { id, offerId: offer.id };
+  }
+
+  /** Um marketplace e um portal ligados, sem nada tirado: recebem todas as ofertas (#398). */
+  async function connectDestinations(userId: string) {
+    const connection = await createManualConnection(db, userId, "Marketplace Exemplo");
+    const portals = createPortalKeys(config.AUTH_SECRET, TEST_BASE_URL);
+    const portal = await portals.add(db, userId, "Portal Exemplo");
+    if (connection === "limit" || portal === "limit") throw new Error("limite");
+    return { connectionId: connection.id, portalId: portal.id };
   }
 
   const titles = (body: string) =>
@@ -481,12 +503,12 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     });
     const identity = await loadSiteIdentity(db, "Imobiliária Exemplo");
     const now = new Date("2026-12-10T12:00:00Z");
-    // Destino sem linha em destination_offers: recebe todas as ofertas (#398).
-    const destinationId = randomUUID();
+    const users = await seedUsers(db);
+    const { connectionId, portalId } = await connectDestinations(users.owner.id);
     const loadFeed = async () => {
       const { body } = await loadFeedPage(
         db,
-        destinationId,
+        connectionId,
         identity,
         TEST_BASE_URL,
         { limit: 500 },
@@ -495,7 +517,7 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
       return { ...body, nextCursor: null };
     };
     const feedBefore = await loadFeed();
-    const portalsBefore = await loadVrsyncFeed(db, destinationId, identity, TEST_BASE_URL, now);
+    const portalsBefore = await loadVrsyncFeed(db, portalId, identity, TEST_BASE_URL, now);
     expect(feedBefore.offers).toHaveLength(1);
 
     // Temporada no mesmo imóvel e num imóvel só de temporada, as duas publicadas.
@@ -520,11 +542,10 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     const feedAfter = await loadFeed();
     expect(withoutDates(feedAfter)).toEqual(withoutDates(feedBefore));
     expect(Value.Check(FeedPage, feedAfter)).toBe(true);
-    expect(await loadVrsyncFeed(db, destinationId, identity, TEST_BASE_URL, now)).toBe(
-      portalsBefore,
-    );
+    expect(await loadVrsyncFeed(db, portalId, identity, TEST_BASE_URL, now)).toBe(portalsBefore);
     const selections = [
-      { destinationId },
+      { destinationId: connectionId },
+      { destinationId: portalId },
       { startingPoint: "marketplace" },
       { startingPoint: "portal" },
     ] as const;
@@ -536,9 +557,12 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
 
     // As telas de escolha do marketplace e dos portais não oferecem a temporada;
     // a dos agentes oferece (#364).
-    const users = await seedUsers(db);
     const jar = await loginWithLink(app, mailer, users.owner.email);
-    for (const url of ["/painel/destinos"]) {
+    for (const url of [
+      "/painel/destinos",
+      `/painel/destinos/${connectionId}`,
+      `/painel/destinos/${portalId}`,
+    ]) {
       const body = (await browse(app, jar, { url })).body;
       expect(body).not.toContain(`data-offer="${seasonal.id}"`);
       expect(body).not.toContain(`data-offer="${only.offerId}"`);
@@ -623,8 +647,9 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     expect(await publishOffer(db, sale.id, sameProperty.id)).toBe("changed");
     const only = await seed("Só temporada", "seasonal", 60_000, { terms: stayTerms() });
 
+    const { connectionId } = await connectDestinations((await seedUsers(db)).owner.id);
     const changedIds = async () =>
-      (await changedOffersSince(db, randomUUID(), since)).map((item) => item.id);
+      (await changedOffersSince(db, connectionId, since)).map((item) => item.id);
     expect(await changedIds()).toEqual([sale.offerId]);
 
     try {
